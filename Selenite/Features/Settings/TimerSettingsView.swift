@@ -7,7 +7,8 @@ struct TimerSettingsView: View {
   @Environment(NotificationStatusStore.self) private var notifications
   @Environment(\.openURL) private var openURL
 
-  @State private var isSaving = false
+  @State private var writeTask: Task<Void, Never>?
+  @State private var isRetrying = false
   @State private var isRequestingPermission = false
   @State private var feedback: LocalizedStringKey?
 
@@ -19,7 +20,7 @@ struct TimerSettingsView: View {
           breakSettings(snapshot)
           advanceSettings(snapshot)
         }
-        .disabled(isSaving || timer.storageError != nil || timer.hasInvalidTime)
+        .disabled(timer.storageError != nil || timer.hasInvalidTime)
       } else if timer.storageError == nil {
         ProgressView()
       }
@@ -31,24 +32,16 @@ struct TimerSettingsView: View {
   }
 
   private func sessionSettings(_ snapshot: TimerSnapshot) -> some View {
-    let value = snapshot.state.defaults.sessionCount
-    return Section {
+    Section {
       duration("Рабочая сессия", \.sessionDuration, snapshot: snapshot)
-      Stepper(
-        value: Binding(
-          get: { value },
-          set: { change(\.sessionCount, to: $0, snapshot: snapshot) },
-        ),
-        in: 1 ... 1_000,
-      ) {
-        LabeledContent("Сессий в цикле", value: value.formatted())
-      }
+      SettingsSlider(
+        label: "Сессий в цикле",
+        value: Double(snapshot.state.defaults.sessionCount),
+        maximum: 1_000,
+        seconds: false,
+      ) { await change(\.sessionCount, to: Int($0)) }
     } header: {
       Text("Сессии")
-    } footer: {
-      if snapshot.state.cycle != nil {
-        Text("Длительность и количество сессий можно менять между циклами.")
-      }
     }
     .disabled(snapshot.state.cycle != nil)
   }
@@ -58,23 +51,19 @@ struct TimerSettingsView: View {
     return Section {
       Toggle("Короткие перерывы", isOn: Binding(
         get: { config.shortBreaksEnabled },
-        set: { change(\.shortBreaksEnabled, to: $0, snapshot: snapshot) },
+        set: { value in Task { await change(\.shortBreaksEnabled, to: value) } },
       ))
       duration("Короткий перерыв", \.shortBreakDuration, snapshot: snapshot)
         .disabled(snapshot.state.cycle != nil || !config.shortBreaksEnabled)
 
       Toggle("Длинный перерыв", isOn: Binding(
         get: { config.longBreaksEnabled },
-        set: { change(\.longBreaksEnabled, to: $0, snapshot: snapshot) },
+        set: { value in Task { await change(\.longBreaksEnabled, to: value) } },
       ))
       duration("Длинный перерыв", \.longBreakDuration, snapshot: snapshot)
         .disabled(snapshot.state.cycle != nil || !config.longBreaksEnabled)
     } header: {
       Text("Перерывы")
-    } footer: {
-      if snapshot.state.cycle != nil {
-        Text("Изменения переключателей применятся к следующему циклу.")
-      }
     }
   }
 
@@ -82,10 +71,8 @@ struct TimerSettingsView: View {
     Section {
       Toggle("Автопереход", isOn: Binding(
         get: { snapshot.state.autoAdvance },
-        set: { send(.setAutoAdvance($0), snapshot: snapshot) },
+        set: { value in Task { await send(.setAutoAdvance(value)) } },
       ))
-    } footer: {
-      Text("Следующая фаза запустится автоматически, если таймер дойдёт до конца в активном приложении.")
     }
   }
 
@@ -94,28 +81,12 @@ struct TimerSettingsView: View {
     _ field: WritableKeyPath<EditableDefaults, TimeInterval>,
     snapshot: TimerSnapshot,
   ) -> some View {
-    let seconds = EditableDefaults(snapshot.state.defaults)[keyPath: field]
-    let increment = seconds < 3_600 ? seconds.rounded(.down) + 1 : nil
-    let decrement = seconds > 1 ? seconds.rounded(.up) - 1 : nil
-    return Stepper(
-      onIncrement: durationAction(increment, field: field, snapshot: snapshot),
-      onDecrement: durationAction(decrement, field: field, snapshot: snapshot),
-    ) {
-      LabeledContent {
-        Text("\(seconds.formatted()) с")
-      } label: {
-        Text(label)
-      }
-    }
-  }
-
-  private func durationAction(
-    _ value: TimeInterval?,
-    field: WritableKeyPath<EditableDefaults, TimeInterval>,
-    snapshot: TimerSnapshot,
-  ) -> (() -> Void)? {
-    guard let value else { return nil }
-    return { change(field, to: value, snapshot: snapshot) }
+    SettingsSlider(
+      label: label,
+      value: EditableDefaults(snapshot.state.defaults)[keyPath: field],
+      maximum: 3_600,
+      seconds: true,
+    ) { await change(field, to: $0) }
   }
 
   @ViewBuilder
@@ -125,9 +96,13 @@ struct TimerSettingsView: View {
         if timer.storageError != nil {
           Text("Не удалось сохранить или загрузить настройки.")
           Button("Повторить") {
-            run { await timer.retry() }
+            isRetrying = true
+            Task {
+              defer { isRetrying = false }
+              await run { await timer.retry() }
+            }
           }
-          .disabled(isSaving)
+          .disabled(isRetrying)
         } else {
           Text("Проверьте дату и время на устройстве.")
         }
@@ -176,38 +151,109 @@ struct TimerSettingsView: View {
     }
   }
 
-  private func change<Value>(
-    _ field: WritableKeyPath<EditableDefaults, Value>,
-    to value: Value,
-    snapshot: TimerSnapshot,
-  ) {
-    var edited = EditableDefaults(snapshot.state.defaults)
-    edited[keyPath: field] = value
-    do {
-      send(.updateDefaults(try edited.config()), snapshot: snapshot)
-    } catch {
-      feedback = "Это значение нельзя сохранить. Выберите другую длительность или количество сессий."
+  private func change<Value>(_ field: WritableKeyPath<EditableDefaults, Value>, to value: Value) async {
+    await run {
+      guard let snapshot = timer.snapshot else { return .unavailable }
+      var edited = EditableDefaults(snapshot.state.defaults)
+      edited[keyPath: field] = value
+      do {
+        return await timer.send(TimerCommand(
+          event: .updateDefaults(try edited.config()),
+          expectedRevision: snapshot.revision,
+        ))
+      } catch {
+        return .unavailable
+      }
     }
   }
 
-  private func send(_ event: TimerEvent, snapshot: TimerSnapshot) {
-    let command = TimerCommand(event: event, expectedRevision: snapshot.revision)
-    run { await timer.send(command) }
+  private func send(_ event: TimerEvent) async {
+    await run {
+      guard let snapshot = timer.snapshot else { return .unavailable }
+      return await timer.send(TimerCommand(event: event, expectedRevision: snapshot.revision))
+    }
   }
 
-  private func run(_ operation: @escaping @MainActor () async -> CommandResult) {
-    guard !isSaving else { return }
-    isSaving = true
-    feedback = nil
-    Task {
-      defer { isSaving = false }
+  private func run(_ operation: @escaping @MainActor () async -> CommandResult) async {
+    let previous = writeTask
+    let task = Task {
+      await previous?.value
       switch await operation() {
       case .stale:
         feedback = "Состояние таймера изменилось. Повторите действие."
       case .unavailable:
-        feedback = "Настройка недоступна на текущей фазе."
+        feedback = "Настройку нельзя сохранить. Проверьте значение и состояние таймера."
       case .accepted, .reconciled, .invalidTime, .storageFailure:
-        break
+        feedback = nil
+      }
+    }
+    writeTask = task
+    await task.value
+  }
+}
+
+private struct SettingsSlider: View {
+  let label: LocalizedStringKey
+  let value: Double
+  let maximum: Double
+  let seconds: Bool
+  let save: (Double) async -> Void
+
+  @State private var draft: Double?
+  @State private var revision = UUID()
+
+  private var amount: Text {
+    let formatted = (draft ?? value).formatted()
+    return seconds ? Text("\(formatted) с") : Text(formatted)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading) {
+      LabeledContent { amount } label: { Text(label) }
+        .accessibilityHidden(true)
+
+      // A logarithmic scale keeps small test durations easy to select.
+      Slider(
+        value: Binding(
+          get: { log(min(maximum, max(1, draft ?? value))) },
+          set: { draft = min(maximum, max(1, exp($0).rounded())) },
+        ),
+        in: 0 ... log(maximum),
+        onEditingChanged: editingChanged,
+      ) {
+        Text(label)
+      }
+      .accessibilityValue(amount)
+      .accessibilityAdjustableAction { direction in
+        let current = draft ?? value
+        switch direction {
+        case .increment where current < maximum:
+          select(current.rounded(.down) + 1)
+        case .decrement where current > 1:
+          select(min(maximum, current.rounded(.up) - 1))
+        default:
+          break
+        }
+      }
+    }
+  }
+
+  private func editingChanged(_ isEditing: Bool) {
+    if isEditing {
+      revision = UUID()
+    } else if let draft {
+      select(draft)
+    }
+  }
+
+  private func select(_ selection: Double) {
+    let id = UUID()
+    revision = id
+    draft = selection
+    Task {
+      await save(selection)
+      if revision == id {
+        draft = nil
       }
     }
   }
