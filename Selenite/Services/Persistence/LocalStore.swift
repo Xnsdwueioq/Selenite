@@ -66,18 +66,17 @@ actor LocalStore: ModelActor, TimerStoring {
     nextState: TimerState,
     sessions: [Session],
   ) throws -> TimerReceipt {
-    guard let (timer, metadata) = try storedState() else { throw TimerStoreError.invalidStoredData }
-    guard timer.revision == expectedRevision else { throw TimerStoreError.revisionConflict }
-    guard timer.revision < Int64.max,
-          sessions.isEmpty || metadata.historyRevision < Int64.max
-    else { throw TimerStoreError.invalidStoredData }
-
-    let revision = timer.revision + 1
-    let historyRevision = metadata.historyRevision + (sessions.isEmpty ? 0 : 1)
-    let snapshot = try TimerSnapshot(revision: revision, state: nextState)
     let data = try JSONEncoder().encode(nextState)
+    return try transaction {
+      guard let (timer, metadata) = try storedState() else { throw TimerStoreError.invalidStoredData }
+      guard timer.revision == expectedRevision else { throw TimerStoreError.revisionConflict }
+      guard timer.revision < Int64.max,
+            sessions.isEmpty || metadata.historyRevision < Int64.max
+      else { throw TimerStoreError.invalidStoredData }
 
-    try transaction {
+      let revision = timer.revision + 1
+      let historyRevision = metadata.historyRevision + (sessions.isEmpty ? 0 : 1)
+      let snapshot = try TimerSnapshot(revision: revision, state: nextState)
       var keys = Set<String>()
       for session in sessions {
         let key = session.id.storageKey
@@ -89,8 +88,8 @@ actor LocalStore: ModelActor, TimerStoring {
       timer.state = data
       timer.revision = revision
       metadata.historyRevision = historyRevision
+      return TimerReceipt(snapshot: snapshot, historyRevision: historyRevision)
     }
-    return TimerReceipt(snapshot: snapshot, historyRevision: historyRevision)
   }
 
   func session(id: SessionID) throws -> Session? {
@@ -107,9 +106,14 @@ actor LocalStore: ModelActor, TimerStoring {
     return TimerReceipt(snapshot: snapshot, historyRevision: 0)
   }
 
-  private func transaction(_ body: () throws -> Void) throws {
+  private func transaction<Result>(_ body: () throws -> Result) throws -> Result {
     do {
-      try modelContext.transaction(block: body)
+      var result: Result?
+      try modelContext.transaction {
+        result = try body()
+      }
+      guard let result else { throw TimerStoreError.invalidStoredData }
+      return result
     } catch {
       modelContext.rollback()
       throw error
