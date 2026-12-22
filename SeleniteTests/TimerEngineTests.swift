@@ -12,7 +12,7 @@ struct TimerEngineTests {
   func `queued commands see only confirmed state and survive caller cancellation`() async throws {
     let store = TimerStoreStub()
     let scheduler = NotificationSchedulerStub()
-    let engine = makeEngine(store: store, scheduler: scheduler, now: { date })
+    let engine = try makeEngine(store: store, scheduler: scheduler, now: { date })
     #expect(await engine.reconcile() == .reconciled)
     let gate = await store.holdNextCommit()
     let start = TimerCommand(event: .start, expectedRevision: 0)
@@ -37,7 +37,7 @@ struct TimerEngineTests {
   func `startup waits for catch-up commit before exposing a restored snapshot`() async throws {
     let store = TimerStoreStub()
     let scheduler = NotificationSchedulerStub()
-    let initial = TimerState(defaults: .default, autoAdvance: true)
+    let initial = try fixtureState(autoAdvance: true)
     _ = try await store.load(initialState: initial)
     let attempt = try Attempt(phase: .work(number: 1), startedAt: date)
     let cycle = try Cycle(
@@ -46,7 +46,7 @@ struct TimerEngineTests {
     let saved = TimerState(defaults: initial.defaults, autoAdvance: true, cycle: cycle)
     _ = try await store.commitTimer(expectedRevision: 0, nextState: saved, sessions: [])
     let gate = await store.holdNextCommit()
-    let engine = makeEngine(store: store, scheduler: scheduler, now: { date + 10 })
+    let engine = try makeEngine(store: store, scheduler: scheduler, now: { date + 10 })
     engine.setActive(true)
 
     let startup = Task { await engine.reconcile() }
@@ -68,7 +68,7 @@ struct TimerEngineTests {
     let store = TimerStoreStub()
     let scheduler = NotificationSchedulerStub()
     var clock = date
-    let engine = makeEngine(store: store, scheduler: scheduler, now: { clock })
+    let engine = try makeEngine(store: store, scheduler: scheduler, now: { clock })
     #expect(await engine.reconcile() == .reconciled)
     #expect(await engine.send(TimerCommand(event: .start, expectedRevision: 0)) == .accepted)
     let started = try #require(engine.snapshot)
@@ -97,7 +97,7 @@ struct TimerEngineTests {
     let store = TimerStoreStub()
     let scheduler = NotificationSchedulerStub()
     var clock = date
-    let engine = makeEngine(store: store, scheduler: scheduler, now: { clock })
+    let engine = try makeEngine(store: store, scheduler: scheduler, now: { clock })
     #expect(await engine.reconcile() == .reconciled)
     #expect(await engine.send(TimerCommand(event: .start, expectedRevision: 0)) == .accepted)
     let started = try #require(engine.snapshot)
@@ -114,13 +114,37 @@ struct TimerEngineTests {
   }
 
   @Test
+  func `a valid command restores notifications after the clock catches up`() async throws {
+    let store = TimerStoreStub()
+    let scheduler = NotificationSchedulerStub()
+    var clock = date
+    let engine = try makeEngine(store: store, scheduler: scheduler, now: { clock })
+    #expect(await engine.reconcile() == .reconciled)
+    #expect(await engine.send(TimerCommand(event: .start, expectedRevision: 0)) == .accepted)
+    await scheduler.waitForPlan(after: 0)
+    let previousCancellations = scheduler.cancellations
+    let titleEdit = TimerCommand(event: .updateTitle, expectedRevision: 1, titleEdit: .set("Физика"))
+
+    clock = date - 1
+    #expect(await engine.send(titleEdit) == .invalidTime)
+    #expect(engine.hasInvalidTime)
+    await scheduler.waitForCancellation(after: previousCancellations)
+
+    clock = date + 1
+    #expect(await engine.send(titleEdit) == .accepted)
+    #expect(!engine.hasInvalidTime)
+    await scheduler.waitForPlan(after: 1)
+    #expect(scheduler.startedPlans.last == scheduler.startedPlans.first)
+  }
+
+  @Test
   func `pause commits during notification delivery and title keeps its cancellation`() async throws {
     let store = TimerStoreStub()
     let scheduler = NotificationSchedulerStub()
     let delivery = SuspendedOperation()
     scheduler.holdDelivery = delivery
     var clock = date
-    let engine = makeEngine(store: store, scheduler: scheduler, now: { clock })
+    let engine = try makeEngine(store: store, scheduler: scheduler, now: { clock })
     #expect(await engine.reconcile() == .reconciled)
     #expect(await engine.send(TimerCommand(event: .start, expectedRevision: 0)) == .accepted)
     await delivery.waitUntilEntered()
@@ -144,13 +168,22 @@ struct TimerEngineTests {
     store: TimerStoreStub,
     scheduler: NotificationSchedulerStub,
     now: @escaping () -> Date,
-  ) -> TimerEngine {
+  ) throws -> TimerEngine {
     TimerEngine(
-      initialState: TimerState(defaults: .default),
+      initialState: try fixtureState(),
       effectRunner: EffectRunner(openStore: { store }, notificationScheduler: scheduler),
       now: now,
       makeID: { UUID() },
     )
+  }
+
+  private func fixtureState(autoAdvance: Bool = false) throws -> TimerState {
+    let config = try TimerConfig(
+      sessionCount: 2, sessionDuration: 6,
+      shortBreaksEnabled: true, shortBreakDuration: 5,
+      longBreaksEnabled: false, longBreakDuration: 30,
+    )
+    return TimerState(defaults: config, autoAdvance: autoAdvance)
   }
 }
 
@@ -238,9 +271,12 @@ private final class NotificationSchedulerStub: NotificationScheduling {
   private(set) var startedPlans: [[PhaseBoundary]] = []
   private(set) var cancellations = 0
   private var waitingForCancellation: CheckedContinuation<Void, Never>?
+  private var waitingForPlan: CheckedContinuation<Void, Never>?
 
   func reschedule(to boundaries: [PhaseBoundary]) async {
     startedPlans.append(boundaries)
+    waitingForPlan?.resume()
+    waitingForPlan = nil
     if let holdDelivery {
       self.holdDelivery = nil
       await holdDelivery.enter()
@@ -251,6 +287,11 @@ private final class NotificationSchedulerStub: NotificationScheduling {
     cancellations += 1
     waitingForCancellation?.resume()
     waitingForCancellation = nil
+  }
+
+  func waitForPlan(after count: Int) async {
+    guard startedPlans.count <= count else { return }
+    await withCheckedContinuation { waitingForPlan = $0 }
   }
 
   func waitForCancellation(after count: Int) async {

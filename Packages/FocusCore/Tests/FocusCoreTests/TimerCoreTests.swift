@@ -37,7 +37,9 @@ private struct Scenario {
     revision: Int64? = nil,
     title: TimerTitleEdit? = nil,
   ) throws -> Transition {
-    let command = event.map { TimerCommand(event: $0, expectedRevision: revision ?? snapshot.revision, titleEdit: title) }
+    let command = event.map {
+      TimerCommand(event: $0, expectedRevision: revision ?? snapshot.revision, titleEdit: title)
+    }
     let context = TimerContext(now: date(time), appActiveSince: activeSince.map(date), makeID: { cycleID })
     let result = TimerCore.reduce(snapshot, command, context: context)
     if case let .commitTimer(expectedRevision, nextState, sessions) = result.effects.first {
@@ -66,7 +68,8 @@ private struct Scenario {
           let time = Double(offset)
           try scenario.step(.start, at: time)
           #expect(scenario.state.cycle?.position.phase == phase)
-          #expect(TimerCore.notificationPlan(for: scenario.state).only?.nextPhase == expected.dropFirst(offset + 1).first)
+          let next = TimerCore.notificationPlan(for: scenario.state).only?.nextPhase
+          #expect(next == expected.dropFirst(offset + 1).first)
           try scenario.step(.finishEarly, at: time)
         }
 
@@ -146,7 +149,10 @@ func returningAfterBoundaryDoesNotBackdateNextPhase(activeSince: TimeInterval?) 
   #expect(session.endedAt == date(12))
   #expect(session.completion == .finishedEarly)
   #expect(session.duration == 7)
-  #expect(session.work == [try WorkInterval(start: date(0), end: date(4)), try WorkInterval(start: date(6), end: date(9))])
+  #expect(session.work == [
+    try WorkInterval(start: date(0), end: date(4)),
+    try WorkInterval(start: date(6), end: date(9)),
+  ])
   #expect(session.pauses == [try ResumedPause(pausedAt: date(4), resumedAt: date(6))])
   #expect(scenario.state.cycle?.position == .ready(.shortBreak(afterNumber: 1)))
 }

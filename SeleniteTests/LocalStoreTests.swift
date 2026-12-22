@@ -37,7 +37,9 @@ struct LocalStoreTests {
   @Test func storedSnapshotAndSessionsSurviveReopening() async throws {
     let directory = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
-    let configuration = ModelConfiguration(url: directory.appendingPathComponent("Timer.store"), cloudKitDatabase: .none)
+    let configuration = ModelConfiguration(
+      url: directory.appendingPathComponent("Timer.store"), cloudKitDatabase: .none,
+    )
     let initial = try initialState()
     let changedState = TimerState(defaults: initial.defaults, draft: SessionDraft(title: "Recorded"))
     let first = try session(number: 1)

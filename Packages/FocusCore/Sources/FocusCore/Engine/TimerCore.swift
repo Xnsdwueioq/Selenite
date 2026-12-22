@@ -86,66 +86,113 @@ public enum TimerCore {
     at now: Int64,
     makeID: @Sendable () -> UUID,
   ) throws -> (state: TimerState, session: Session?)? {
-    var cycle = state.cycle
-    let canEditTitle = cycle?.position.phase.isBreak != true
+    let canEditTitle = state.cycle?.position.phase.isBreak != true
     guard command.titleEdit == nil || canEditTitle else { return nil }
 
-    var draft = command.titleEdit?.draft ?? state.draft
+    let draft = command.titleEdit?.draft ?? state.draft
+    switch command.event {
+    case .start, .pause, .resume, .cancel:
+      guard let cycle = try moveAttempt(command.event, in: state, at: now, makeID: makeID) else { return nil }
+      return (TimerState(defaults: state.defaults, autoAdvance: state.autoAdvance, draft: draft, cycle: cycle), nil)
+    case .finishEarly, .skipBreak, .endCycle:
+      return try finish(command.event, in: state, draft: draft, at: now)
+    case .updateTitle, .setAutoAdvance, .updateDefaults:
+      return update(command, in: state, draft: draft).map { ($0, nil) }
+    }
+  }
+
+  private static func moveAttempt(
+    _ event: TimerEvent,
+    in state: TimerState,
+    at now: Int64,
+    makeID: @Sendable () -> UUID,
+  ) throws -> Cycle? {
+    switch event {
+    case .start:
+      if let cycle = state.cycle {
+        guard case let .ready(phase) = cycle.position else { return nil }
+        return try startedCycle(id: cycle.id, plan: cycle.plan, phase: phase, at: now)
+      }
+      return try startedCycle(id: makeID(), plan: state.defaults, phase: .work(number: 1), at: now)
+    case .pause:
+      guard let cycle = state.cycle, case let .running(attempt, _) = cycle.position else { return nil }
+      let closed = try closingInterval(attempt, at: now)
+      return try Cycle(id: cycle.id, plan: cycle.plan, position: .paused(closed, pausedSince: TimerTime.date(now)))
+    case .resume:
+      guard let cycle = state.cycle, case let .paused(attempt, _) = cycle.position else { return nil }
+      return try resume(attempt, in: cycle, at: now)
+    case .cancel:
+      guard let cycle = state.cycle, cycle.position.attempt != nil else { return nil }
+      return try Cycle(id: cycle.id, plan: cycle.plan, position: .ready(cycle.position.phase))
+    default:
+      return nil
+    }
+  }
+
+  private static func resume(_ attempt: Attempt, in cycle: Cycle, at time: Int64) throws -> Cycle {
+    var pauses = attempt.resumedPauses
+    if time > attempt.lastAction {
+      pauses.append(try ResumedPause(startMilliseconds: attempt.lastAction, endMilliseconds: time))
+    }
+    let resumed = try Attempt(
+      phase: attempt.phase,
+      startedMilliseconds: attempt.startedMilliseconds,
+      closedActiveSpans: attempt.closedActiveSpans,
+      resumedPauses: pauses,
+    )
+    return try Cycle(
+      id: cycle.id, plan: cycle.plan, position: .running(resumed, intervalStartedAt: TimerTime.date(time)),
+    )
+  }
+
+  private static func finish(
+    _ event: TimerEvent,
+    in state: TimerState,
+    draft: SessionDraft,
+    at now: Int64,
+  ) throws -> (state: TimerState, session: Session?)? {
+    let next: Cycle?
+    let remainingDraft: SessionDraft
+    let session: Session?
+    switch event {
+    case .finishEarly:
+      guard let cycle = state.cycle, cycle.position.attempt != nil else { return nil }
+      session = try completedSession(cycle, draft: draft, at: now, reason: .finishedEarly)
+      next = try advance(cycle, startingAt: nil)
+      remainingDraft = draft
+    case .skipBreak:
+      guard let cycle = state.cycle, cycle.position.phase.isBreak else { return nil }
+      session = nil
+      next = try advance(cycle, startingAt: nil)
+      remainingDraft = draft
+    case .endCycle:
+      session = try state.cycle.flatMap { try completedSession($0, draft: draft, at: now, reason: .cycleEnded) }
+      next = nil
+      remainingDraft = SessionDraft()
+    default:
+      return nil
+    }
+    return (
+      TimerState(defaults: state.defaults, autoAdvance: state.autoAdvance, draft: remainingDraft, cycle: next),
+      session,
+    )
+  }
+
+  private static func update(_ command: TimerCommand, in state: TimerState, draft: SessionDraft) -> TimerState? {
     var defaults = state.defaults
     var autoAdvance = state.autoAdvance
-    var session: Session?
     switch command.event {
-    case .start:
-      if let current = cycle {
-        guard case let .ready(phase) = current.position else { return nil }
-        cycle = try startedCycle(id: current.id, plan: current.plan, phase: phase, at: now)
-      } else {
-        cycle = try startedCycle(id: makeID(), plan: defaults, phase: .work(number: 1), at: now)
-      }
-    case .pause:
-      guard let current = cycle, case let .running(attempt, _) = current.position else { return nil }
-      let closed = try closingInterval(attempt, at: now)
-      cycle = try Cycle(id: current.id, plan: current.plan, position: .paused(closed, pausedSince: TimerTime.date(now)))
-    case .resume:
-      guard let current = cycle, case let .paused(attempt, _) = current.position else { return nil }
-      var pauses = attempt.resumedPauses
-      if now > attempt.lastAction {
-        pauses.append(try ResumedPause(startMilliseconds: attempt.lastAction, endMilliseconds: now))
-      }
-      let resumed = try Attempt(
-        phase: attempt.phase,
-        startedMilliseconds: attempt.startedMilliseconds,
-        closedActiveSpans: attempt.closedActiveSpans,
-        resumedPauses: pauses,
-      )
-      cycle = try Cycle(
-        id: current.id, plan: current.plan, position: .running(resumed, intervalStartedAt: TimerTime.date(now)),
-      )
-    case .cancel:
-      guard let current = cycle, current.position.attempt != nil else { return nil }
-      cycle = try Cycle(id: current.id, plan: current.plan, position: .ready(current.position.phase))
-    case .finishEarly:
-      guard let current = cycle, current.position.attempt != nil else { return nil }
-      session = try completedSession(current, draft: draft, at: now, reason: .finishedEarly)
-      cycle = try advance(current, startingAt: nil)
-    case .skipBreak:
-      guard let current = cycle, current.position.phase.isBreak else { return nil }
-      cycle = try advance(current, startingAt: nil)
-    case .endCycle:
-      if let current = cycle {
-        session = try completedSession(current, draft: draft, at: now, reason: .cycleEnded)
-      }
-      cycle = nil
-      draft = SessionDraft()
     case .updateTitle:
       guard command.titleEdit != nil else { return nil }
     case let .setAutoAdvance(enabled):
       autoAdvance = enabled
     case let .updateDefaults(config):
-      guard cycle == nil || defaults.hasSameDurationsAndCount(as: config) else { return nil }
+      guard state.cycle == nil || defaults.hasSameDurationsAndCount(as: config) else { return nil }
       defaults = config
+    default:
+      return nil
     }
-    return (TimerState(defaults: defaults, autoAdvance: autoAdvance, draft: draft, cycle: cycle), session)
+    return TimerState(defaults: defaults, autoAdvance: autoAdvance, draft: draft, cycle: state.cycle)
   }
 
   private static func advance(_ cycle: Cycle, startingAt time: Int64?) throws -> Cycle? {

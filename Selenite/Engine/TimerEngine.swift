@@ -173,6 +173,7 @@ final class TimerEngine {
     refreshNotifications: Bool,
   ) -> CommandResult {
     guard let snapshot else { return .storageFailure }
+    let restoreNotifications = refreshNotifications || hasInvalidTime
     hasInvalidTime = result == .invalidTime
     if hasInvalidTime {
       cancelBoundary()
@@ -181,7 +182,7 @@ final class TimerEngine {
     }
 
     scheduleBoundary(for: snapshot)
-    let plan = refreshNotifications ? TimerCore.notificationPlan(for: snapshot.state) : replacement
+    let plan = restoreNotifications ? TimerCore.notificationPlan(for: snapshot.state) : replacement
     if let plan {
       effectRunner.replaceNotifications(with: plan)
     }
