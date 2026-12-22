@@ -14,6 +14,7 @@ struct TimerControls {
 
   init(position: CyclePosition?) {
     let start = Action(event: .start, title: "Старт", icon: "play.fill")
+    let skipWork = Action(event: .skipWork, title: "Пропустить сессию", icon: "chevron.right")
     let skipBreak = Action(event: .skipBreak, title: "Пропустить перерыв", icon: "chevron.right")
     let cancel = Action(event: .cancel, title: "Отменить текущую фазу", icon: "chevron.left")
     let finishEarly = Action(event: .finishEarly, title: "Завершить досрочно", icon: "chevron.right")
@@ -22,12 +23,12 @@ struct TimerControls {
     case nil:
       primary = start
       previous = nil
-      next = nil
+      next = skipWork
     case let .ready(phase):
       primary = start
       previous = nil
       next = switch phase {
-      case .work: nil
+      case .work: skipWork
       case .shortBreak, .longBreak: skipBreak
       }
     case .running:

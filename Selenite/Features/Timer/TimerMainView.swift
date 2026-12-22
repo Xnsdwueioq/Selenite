@@ -6,37 +6,28 @@ struct TimerMainView: View {
   @FocusState private var isTitleFocused: Bool
   @State private var titleInput: TitleInput?
   @State private var isSubmitting = false
-  @State private var showsSettings = false
   @State private var commandMessage: LocalizedStringKey?
   @State private var failedEndCycle = false
 
   var body: some View {
     GeometryReader { geometry in
-      ScrollView {
-        VStack(spacing: 24) {
-          if let snapshot = engine.snapshot {
-            timer(snapshot)
-          } else if engine.storageError == nil {
-            ProgressView("Загружаем таймер")
-          }
-          status
+      let isCompact = geometry.size.height < 300
+      VStack(spacing: isCompact ? 8 : 24) {
+        if let snapshot = engine.snapshot {
+          timer(snapshot, isCompact: isCompact)
+        } else if engine.storageError == nil {
+          ProgressView("Загружаем таймер")
         }
-        .frame(maxWidth: 440)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 24)
-        .padding(.bottom, min(geometry.size.height * 0.12, 104))
-        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+        status
       }
-      .scrollDismissesKeyboard(.interactively)
+      .frame(maxWidth: 440)
+      .padding(.horizontal, 24)
+      .padding(.bottom, max(0, min((geometry.size.height - 300) * 0.15, 84)))
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Menu {
-          Button("Настройки", systemImage: "gearshape") {
-            showsSettings = true
-          }
-          .disabled(engine.snapshot == nil)
-
           if let snapshot = engine.snapshot {
             Button("Закончить цикл", systemImage: "stop") {
               submit(.endCycle, from: snapshot)
@@ -47,18 +38,16 @@ struct TimerMainView: View {
           Label("Действия таймера", systemImage: "ellipsis")
             .labelStyle(.iconOnly)
         }
+        .disabled(engine.snapshot == nil)
       }
-    }
-    .navigationDestination(isPresented: $showsSettings) {
-      TimerSettingsView()
     }
   }
 
-  private func timer(_ snapshot: TimerSnapshot) -> some View {
-    VStack(spacing: 26) {
+  private func timer(_ snapshot: TimerSnapshot, isCompact: Bool) -> some View {
+    VStack(spacing: isCompact ? 8 : 26) {
       VStack(spacing: 6) {
         sessionTitle(snapshot)
-        TimerClockView(state: snapshot.state)
+        TimerClockView(state: snapshot.state, isCompact: isCompact)
         cycleProgress(snapshot.state)
       }
       actions(snapshot)
@@ -82,7 +71,7 @@ struct TimerMainView: View {
             get: { titleInput?.text ?? snapshot.state.draft.title ?? "" },
             set: { changeTitle($0, from: snapshot) },
           ),
-          prompt: Text("Название занятия").foregroundStyle(.secondary),
+          prompt: Text("Selenite").foregroundStyle(.secondary),
         )
         .font(.title2)
         .multilineTextAlignment(.center)
@@ -105,30 +94,41 @@ struct TimerMainView: View {
   }
 
   private func cycleProgress(_ state: TimerState) -> some View {
-    let total = state.cycle?.plan.sessionCount ?? state.defaults.sessionCount
-    let completed = state.completedSessions
-    let current = if case let .work(number) = state.cycle?.position.phase { number } else { 0 }
+    let progress = TimerProgress(state)
 
     return Group {
-      if total <= 12 {
-        HStack(spacing: 4) {
-          ForEach(1 ... total, id: \.self) { number in
-            RoundedRectangle(cornerRadius: 4)
-              .fill(Color.accentColor.opacity(number <= completed ? 1 : (number == current ? 0.55 : 0.20)))
-              .frame(width: 18, height: 18)
+      if progress.total <= 8 {
+        HStack(spacing: 5) {
+          ForEach(1 ... progress.total, id: \.self) { number in
+            progressSquare(completed: progress.isComplete(number), isActive: number == progress.active)
           }
         }
       } else {
-        ProgressView(value: Double(completed), total: Double(total))
+        ProgressView(value: Double(progress.completed), total: Double(progress.total))
           .frame(maxWidth: 200)
       }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Прогресс цикла")
     .accessibilityValue(
-      current > 0 ? Text("Завершено \(completed) из \(total), текущая сессия \(current)")
-        : Text("Завершено \(completed) из \(total)"),
+      progress.active.map { Text("Завершено \(progress.completed) из \(progress.total), текущая сессия \($0)") }
+        ?? Text("Завершено \(progress.completed) из \(progress.total)"),
     )
+  }
+
+  private func progressSquare(completed: Bool, isActive: Bool) -> some View {
+    let square = RoundedRectangle(cornerRadius: 5)
+    return square
+      .strokeBorder(Color.accentColor.opacity(0.42), lineWidth: 1.5)
+      .background(alignment: .leading) {
+        if completed || isActive {
+          Rectangle()
+            .fill(Color.accentColor)
+            .frame(width: completed ? 26 : 13)
+        }
+      }
+      .frame(width: 26, height: 26)
+      .clipShape(square)
   }
 
   private func actions(_ snapshot: TimerSnapshot) -> some View {
@@ -263,6 +263,28 @@ struct TimerMainView: View {
         failedEndCycle = false
       }
     }
+  }
+}
+
+struct TimerProgress {
+  let total: Int
+  let completed: Int
+  let active: Int?
+  private let skipped: Set<Int>
+
+  init(_ state: TimerState) {
+    total = state.cycle?.plan.sessionCount ?? state.defaults.sessionCount
+    completed = state.completedSessions
+    skipped = state.cycle?.skippedWorkNumbers ?? []
+    active = switch state.cycle?.position {
+    case let .running(attempt, _), let .paused(attempt, _):
+      if case let .work(number) = attempt.phase { number } else { nil }
+    case .ready, nil: nil
+    }
+  }
+
+  func isComplete(_ number: Int) -> Bool {
+    number <= completed + skipped.count && !skipped.contains(number)
   }
 }
 

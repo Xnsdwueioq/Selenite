@@ -3,6 +3,7 @@ import SwiftUI
 
 struct TimerClockView: View {
   let state: TimerState
+  let isCompact: Bool
 
   var body: some View {
     switch TimerDisplay.reading(for: state) {
@@ -22,7 +23,7 @@ struct TimerClockView: View {
     let digits = String(format: "%02lld:%02lld", Int64(minutes), Int64(tail))
 
     return Text(verbatim: digits)
-      .font(.system(size: 64, weight: .medium))
+      .font(.system(size: isCompact ? 48 : 64, weight: .medium))
       .monospacedDigit()
       .lineLimit(1)
       .minimumScaleFactor(0.35)

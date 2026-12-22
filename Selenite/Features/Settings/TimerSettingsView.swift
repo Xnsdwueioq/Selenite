@@ -8,6 +8,7 @@ struct TimerSettingsView: View {
   @Environment(\.openURL) private var openURL
 
   @State private var writeTask: Task<Void, Never>?
+  @State private var isSavingToggle = false
   @State private var isRetrying = false
   @State private var isRequestingPermission = false
   @State private var feedback: LocalizedStringKey?
@@ -51,15 +52,17 @@ struct TimerSettingsView: View {
     return Section {
       Toggle("Короткие перерывы", isOn: Binding(
         get: { config.shortBreaksEnabled },
-        set: { value in Task { await change(\.shortBreaksEnabled, to: value) } },
+        set: { value in saveToggle { await change(\.shortBreaksEnabled, to: value) } },
       ))
+      .disabled(isSavingToggle)
       duration("Короткий перерыв", \.shortBreakDuration, snapshot: snapshot)
         .disabled(snapshot.state.cycle != nil || !config.shortBreaksEnabled)
 
       Toggle("Длинный перерыв", isOn: Binding(
         get: { config.longBreaksEnabled },
-        set: { value in Task { await change(\.longBreaksEnabled, to: value) } },
+        set: { value in saveToggle { await change(\.longBreaksEnabled, to: value) } },
       ))
+      .disabled(isSavingToggle)
       duration("Длинный перерыв", \.longBreakDuration, snapshot: snapshot)
         .disabled(snapshot.state.cycle != nil || !config.longBreaksEnabled)
     } header: {
@@ -71,8 +74,9 @@ struct TimerSettingsView: View {
     Section {
       Toggle("Автопереход", isOn: Binding(
         get: { snapshot.state.autoAdvance },
-        set: { value in Task { await send(.setAutoAdvance(value)) } },
+        set: { value in saveToggle { await send(.setAutoAdvance(value)) } },
       ))
+      .disabled(isSavingToggle)
     }
   }
 
@@ -148,6 +152,15 @@ struct TimerSettingsView: View {
     }
     .task {
       await notifications.refresh()
+    }
+  }
+
+  private func saveToggle(_ operation: @escaping @MainActor () async -> Void) {
+    guard !isSavingToggle else { return }
+    isSavingToggle = true
+    Task {
+      defer { isSavingToggle = false }
+      await operation()
     }
   }
 

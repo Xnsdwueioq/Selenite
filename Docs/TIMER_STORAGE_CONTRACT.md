@@ -34,7 +34,10 @@ struct Attempt {
   init(phase: Phase, startedAt: Date, closedActiveSpans: [WorkInterval] = [],
        resumedPauses: [ResumedPause] = []) throws
 }
-struct Cycle { init(id: UUID, plan: TimerConfig, position: CyclePosition) throws }
+struct Cycle {
+  init(id: UUID, plan: TimerConfig, position: CyclePosition,
+       skippedWorkNumbers: Set<Int> = []) throws
+}
 struct TimerState {
   init(defaults: TimerConfig, autoAdvance: Bool = false,
        draft: SessionDraft = SessionDraft(), cycle: Cycle? = nil)
@@ -60,7 +63,7 @@ struct Session {
 ```swift
 enum TimerTitleEdit { case set(String), clear }
 enum TimerEvent {
-  case start, pause, resume, cancel, finishEarly, skipBreak, endCycle, updateTitle
+  case start, pause, resume, cancel, finishEarly, skipWork, skipBreak, endCycle, updateTitle
   case setAutoAdvance(Bool)
   case updateDefaults(TimerConfig)
 }
