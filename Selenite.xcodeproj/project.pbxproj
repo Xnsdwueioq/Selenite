@@ -71,12 +71,20 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		B75C00AA3087B02100FF08EF /* Docs */ = {
+			isa = PBXGroup;
+			children = (
+				B75C00A93087B02100FF08EF /* FEATURES.md */,
+			);
+			path = Docs;
+			sourceTree = "<group>";
+		};
 		B7F8AE492FFE9B1B00BCB769 = {
 			isa = PBXGroup;
 			children = (
 				B7DC412830DB179200B99EF4 /* .swiftlint.yml */,
 				B7DC412630DB176C00B99EF4 /* .swiftformat */,
-				B75C00A93087B02100FF08EF /* FEATURES.md */,
+				B75C00AA3087B02100FF08EF /* Docs */,
 				B75C00A83087AD7200FF08EF /* AGENTS.md */,
 				B72CD3F3301880F60005D214 /* SeleniteTests */,
 				B7F8AE542FFE9B1B00BCB769 /* Selenite */,
