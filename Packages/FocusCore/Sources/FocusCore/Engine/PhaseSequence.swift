@@ -1,53 +1,26 @@
-// PhaseSequence.swift
-// FocusCore
-// Created by Eyhciurmrn Zmpodackrl on 7/24/26.
-
-/// Навигация по графу `Phase` при данном `TimerConfig`.
 enum PhaseSequence {
-  /// Следующая фаза после `phase` без `awaiting`.
-  static func next(after phase: Phase, config: TimerConfig) -> Phase {
+  static func contains(_ phase: Phase, in plan: TimerConfig) -> Bool {
     switch phase {
-    case let .work(index):
-      if index >= config.sessionCount - 1 {
-        config.longBreaksEnabled ? .longBreak : .finished
-      } else if config.shortBreaksEnabled {
-        .shortBreak(afterIndex: index)
-      } else {
-        .work(index: index + 1)
-      }
-
-    case let .shortBreak(afterIndex: index):
-      .work(index: index + 1)
-
-    case .longBreak:
-      .finished
-
-    case .idle:
-      .work(index: 0)
-
-    case .awaiting, .finished:
-      .idle
+    case let .work(number): number > 0 && number <= plan.sessionCount
+    case let .shortBreak(afterNumber): plan.shortBreaksEnabled && afterNumber > 0 && afterNumber < plan.sessionCount
+    case .longBreak: plan.longBreaksEnabled
     }
   }
 
-  /// Предыдущая фаза перед `phase`, или `nil`, если её нет (начало цикла /
-  /// терминальные фазы). Используется при шаге назад из `.awaiting`.
-  static func previous(before phase: Phase, config: TimerConfig) -> Phase? {
+  static func next(after phase: Phase, in plan: TimerConfig) -> Phase? {
     switch phase {
-    case let .work(index):
-      if index == 0 { return nil }
-      return config.shortBreaksEnabled
-        ? .shortBreak(afterIndex: index - 1)
-        : .work(index: index - 1)
-
-    case let .shortBreak(afterIndex):
-      return .work(index: afterIndex)
-
+    case let .work(number):
+      if number == plan.sessionCount {
+        plan.longBreaksEnabled ? .longBreak : nil
+      } else if plan.shortBreaksEnabled {
+        .shortBreak(afterNumber: number)
+      } else {
+        .work(number: number + 1)
+      }
+    case let .shortBreak(afterNumber):
+      .work(number: afterNumber + 1)
     case .longBreak:
-      return .work(index: config.sessionCount - 1)
-
-    case .idle, .awaiting, .finished:
-      return nil
+      nil
     }
   }
 }
