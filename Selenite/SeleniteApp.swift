@@ -1,20 +1,31 @@
-//
-
 import FocusCore
 import SwiftUI
+import UIKit
 
 @main
 struct SeleniteApp: App {
   @Environment(\.scenePhase) private var scenePhase
 
-  // TODO: Заполнение TimerConfig из SettingsStore
   @State private var timerEngine = TimerEngine(
+    initialState: TimerState(defaults: .default),
     effectRunner: EffectRunner(
-      snapshotWriter: SharedSnapshotStore(),
+      openStore: {
+        try await Task.detached {
+          try LocalStore.open(
+            legacyURL: {
+              guard let directory = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: AppIdentifiers.appGroup,
+              ) else {
+                throw TimerStoreError.legacyContainerUnavailable
+              }
+              return directory.appendingPathComponent("snapshot.json")
+            },
+            makeID: { UUID() },
+          )
+        }.value
+      },
       notificationScheduler: LocalNotificationScheduler(now: { Date() }),
     ),
-    snapshotReader: SharedSnapshotStore(),
-    timerConfig: { TimerConfig.default },
     now: { Date() },
     makeID: { UUID() },
   )
@@ -24,18 +35,18 @@ struct SeleniteApp: App {
   var body: some Scene {
     WindowGroup {
       ContentView()
-        .task {
-          await timerEngine.reconcile()
-          await notificationStatusStore.refresh()
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+          Task { await timerEngine.reconcile() }
         }
     }
     .environment(timerEngine)
     .environment(notificationStatusStore)
     .environment(\.appFlags, appFlags)
-    .onChange(of: scenePhase) { _, new in
-      if new == .active {
-        Task {
-          await timerEngine.reconcile()
+    .onChange(of: scenePhase, initial: true) { _, phase in
+      timerEngine.setActive(phase == .active)
+      Task {
+        await timerEngine.reconcile()
+        if phase == .active {
           await notificationStatusStore.refresh()
         }
       }

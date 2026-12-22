@@ -14,48 +14,33 @@ import UserNotifications
 @Suite("Планировщик локальных уведомлений")
 struct LocalNotificationSchedulerTests {
   static let now = Date(timeIntervalSince1970: 1_785_000_000)
-  static let quota = 40
+  static let cycleID = UUID()
 
   private let scheduler = LocalNotificationScheduler(now: { now })
 
   private func boundary(offset: TimeInterval) -> PhaseBoundary {
     PhaseBoundary(
-      endingPhase: .work(index: 0),
+      endingPhase: .work(number: 1),
       completionAt: Self.now.addingTimeInterval(offset),
-      nextPhase: .shortBreak(afterIndex: 0),
-      nextPhaseDuration: 5 * 60,
-      nextPhaseStartsAutomatically: true,
+      nextPhase: .shortBreak(afterNumber: 1),
+      cycleID: Self.cycleID,
     )
   }
 
   private func identifier(offset: TimeInterval) -> String {
-    "boundary.\(Int(Self.now.timeIntervalSince1970 + offset))"
+    "boundary.\(Self.cycleID.uuidString).work.1.\(Int((Self.now.timeIntervalSince1970 + offset) * 1000))"
   }
 
   @Test
-  func `идентификаторы в цепочке различны`() {
-    let boundaries = (1 ... 5).map { boundary(offset: TimeInterval($0) * 300) }
+  func `планируется только ближайшая заявленная граница`() {
+    let requests = scheduler.requests(for: [boundary(offset: 10), boundary(offset: 20)])
 
-    let requests = scheduler.requests(for: boundaries)
-
-    #expect(requests.count == 5)
-    #expect(Set(requests.map(\.identifier)).count == 5)
+    #expect(requests.map(\.identifier) == [identifier(offset: 10)])
   }
 
   @Test
-  func `план длиннее квоты обрезается`() {
-    let boundaries = (1 ... 50).map { boundary(offset: TimeInterval($0) * 300) }
-
-    #expect(scheduler.requests(for: boundaries).count == Self.quota)
-  }
-
-  @Test
-  func `просроченная граница отбрасывается, будущие за ней остаются`() {
-    let boundaries = [boundary(offset: -10), boundary(offset: 10), boundary(offset: 20)]
-
-    let requests = scheduler.requests(for: boundaries)
-
-    #expect(requests.map(\.identifier) == [identifier(offset: 10), identifier(offset: 20)])
+  func `просроченная граница не заменяется будущей из старой цепочки`() {
+    #expect(scheduler.requests(for: [boundary(offset: -10), boundary(offset: 10)]).isEmpty)
   }
 
   @Test

@@ -17,12 +17,6 @@ nonisolated extension Phase {
       String(localized: "phase.shortBreak", defaultValue: "короткий перерыв")
     case .longBreak:
       String(localized: "phase.longBreak", defaultValue: "длинный перерыв")
-    case .idle:
-      String(localized: "phase.idle", defaultValue: "ожидание")
-    case .awaiting:
-      String(localized: "phase.awaiting", defaultValue: "готовность")
-    case .finished:
-      String(localized: "phase.finished", defaultValue: "завершение")
     }
   }
 }

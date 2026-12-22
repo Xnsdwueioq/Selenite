@@ -1,25 +1,13 @@
-// TimerContext.swift
-// FocusCore
-// Created by Eyhciurmrn Zmpodackrl on 10.07.2026.
-
 import Foundation
 
-/// Внешние (недетерминированные) зависимости ядра.
-///
-/// Их значения втекают в `reduce` снаружи, чтобы редьюсер оставался чистой
-/// функцией.
 public struct TimerContext: Sendable {
-  /// Единый момент «сейчас».
-  public var now: Date
+  public let now: Date
+  public let appActiveSince: Date?
+  public let makeID: @Sendable () -> UUID
 
-  /// Фабрика идентификатора цикла.
-  public var makeID: @Sendable () -> UUID
-
-  public init(
-    now: Date,
-    makeID: @escaping @Sendable () -> UUID = { UUID() },
-  ) {
+  public init(now: Date, appActiveSince: Date?, makeID: @escaping @Sendable () -> UUID) {
     self.now = now
+    self.appActiveSince = appActiveSince
     self.makeID = makeID
   }
 }

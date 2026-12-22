@@ -21,132 +21,61 @@
       var description: String { name }
     }
 
-    static let sessionLength: TimeInterval = 25 * 60
-    static let shortBreakLength: TimeInterval = 5 * 60
-    static let longBreakLength: TimeInterval = 15 * 60
     static let anyDate = Date(timeIntervalSince1970: 0)
-
-    static func spelled(_ seconds: TimeInterval) -> String {
-      Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes], width: .wide))
-    }
+    static let sampleCycleID = UUID()
 
     static let all: [Sample] = [
       Sample(
-        name: "сессия → короткий перерыв, авто",
+        name: "сессия → короткий перерыв",
         boundary: PhaseBoundary(
-          endingPhase: .work(index: 0),
+          endingPhase: .work(number: 1),
           completionAt: anyDate,
-          nextPhase: .shortBreak(afterIndex: 0),
-          nextPhaseDuration: shortBreakLength,
-          nextPhaseStartsAutomatically: true,
+          nextPhase: .shortBreak(afterNumber: 1),
+          cycleID: sampleCycleID,
         ),
         title: "Сессия завершена",
-        body: "Начинается: короткий перерыв, \(spelled(shortBreakLength))",
+        body: "Далее: короткий перерыв",
       ),
       Sample(
-        name: "сессия → короткий перерыв, вручную",
+        name: "сессия → сессия, короткие перерывы выключены",
         boundary: PhaseBoundary(
-          endingPhase: .work(index: 0),
+          endingPhase: .work(number: 1),
           completionAt: anyDate,
-          nextPhase: .shortBreak(afterIndex: 0),
-          nextPhaseDuration: shortBreakLength,
-          nextPhaseStartsAutomatically: false,
+          nextPhase: .work(number: 2),
+          cycleID: sampleCycleID,
         ),
         title: "Сессия завершена",
-        body: "Далее: короткий перерыв, \(spelled(shortBreakLength))",
+        body: "Далее: сессия",
       ),
       Sample(
-        name: "сессия → сессия, короткие перерывы выключены, авто",
+        name: "короткий перерыв → сессия",
         boundary: PhaseBoundary(
-          endingPhase: .work(index: 0),
+          endingPhase: .shortBreak(afterNumber: 1),
           completionAt: anyDate,
-          nextPhase: .work(index: 1),
-          nextPhaseDuration: sessionLength,
-          nextPhaseStartsAutomatically: true,
-        ),
-        title: "Сессия завершена",
-        body: "Начинается: сессия, \(spelled(sessionLength))",
-      ),
-      Sample(
-        name: "сессия → сессия, короткие перерывы выключены, вручную",
-        boundary: PhaseBoundary(
-          endingPhase: .work(index: 0),
-          completionAt: anyDate,
-          nextPhase: .work(index: 1),
-          nextPhaseDuration: sessionLength,
-          nextPhaseStartsAutomatically: false,
-        ),
-        title: "Сессия завершена",
-        body: "Далее: сессия, \(spelled(sessionLength))",
-      ),
-      Sample(
-        name: "короткий перерыв → сессия, авто",
-        boundary: PhaseBoundary(
-          endingPhase: .shortBreak(afterIndex: 0),
-          completionAt: anyDate,
-          nextPhase: .work(index: 1),
-          nextPhaseDuration: sessionLength,
-          nextPhaseStartsAutomatically: true,
+          nextPhase: .work(number: 2),
+          cycleID: sampleCycleID,
         ),
         title: "Перерыв завершён",
-        body: "Начинается: сессия, \(spelled(sessionLength))",
+        body: "Далее: сессия",
       ),
       Sample(
-        name: "короткий перерыв → сессия, вручную",
+        name: "последняя сессия → длинный перерыв",
         boundary: PhaseBoundary(
-          endingPhase: .shortBreak(afterIndex: 0),
-          completionAt: anyDate,
-          nextPhase: .work(index: 1),
-          nextPhaseDuration: sessionLength,
-          nextPhaseStartsAutomatically: false,
-        ),
-        title: "Перерыв завершён",
-        body: "Далее: сессия, \(spelled(sessionLength))",
-      ),
-      Sample(
-        name: "последняя сессия → длинный перерыв, авто",
-        boundary: PhaseBoundary(
-          endingPhase: .work(index: 3),
+          endingPhase: .work(number: 4),
           completionAt: anyDate,
           nextPhase: .longBreak,
-          nextPhaseDuration: longBreakLength,
-          nextPhaseStartsAutomatically: true,
+          cycleID: sampleCycleID,
         ),
         title: "Сессия завершена",
-        body: "Начинается: длинный перерыв, \(spelled(longBreakLength))",
-      ),
-      Sample(
-        name: "последняя сессия → длинный перерыв, вручную",
-        boundary: PhaseBoundary(
-          endingPhase: .work(index: 3),
-          completionAt: anyDate,
-          nextPhase: .longBreak,
-          nextPhaseDuration: longBreakLength,
-          nextPhaseStartsAutomatically: false,
-        ),
-        title: "Сессия завершена",
-        body: "Далее: длинный перерыв, \(spelled(longBreakLength))",
+        body: "Далее: длинный перерыв",
       ),
       Sample(
         name: "длинный перерыв → конец цикла",
         boundary: PhaseBoundary(
           endingPhase: .longBreak,
           completionAt: anyDate,
-          nextPhase: .finished,
-          nextPhaseDuration: nil,
-          nextPhaseStartsAutomatically: true,
-        ),
-        title: "Цикл завершён",
-        body: "Все сессии пройдены. Вернитесь в приложение для старта нового цикла",
-      ),
-      Sample(
-        name: "последняя сессия → конец цикла, длинный перерыв выключен",
-        boundary: PhaseBoundary(
-          endingPhase: .work(index: 3),
-          completionAt: anyDate,
-          nextPhase: .finished,
-          nextPhaseDuration: nil,
-          nextPhaseStartsAutomatically: false,
+          nextPhase: nil,
+          cycleID: sampleCycleID,
         ),
         title: "Цикл завершён",
         body: "Все сессии пройдены. Вернитесь в приложение для старта нового цикла",

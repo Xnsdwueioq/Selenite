@@ -1,16 +1,17 @@
-// TimerEffect.swift
-// FocusCore
-// Created by Eyhciurmrn Zmpodackrl on 09.07.2026.
-
-import Foundation
+public enum TimerDisposition: Sendable, Equatable {
+  case accepted
+  case reconciled
+  case stale
+  case unavailable
+  case invalidTime
+}
 
 public enum TimerEffect: Sendable, Equatable {
-  case persistSnapshot(TimerState)
-  case saveCompleted(CompletedSession)
-  case rescheduleNotifications([PhaseBoundary])
-  case cancelNotifications
-  case syncLiveActivity(TimerState)
-  case reloadWidgets
-  case pushToWatch(TimerState)
-  case addCalendarEvent(CompletedSession)
+  case commitTimer(expectedRevision: Int64, nextState: TimerState, sessions: [Session])
+  case replaceNotifications([PhaseBoundary])
+}
+
+public struct Transition: Sendable, Equatable {
+  public let disposition: TimerDisposition
+  public let effects: [TimerEffect]
 }

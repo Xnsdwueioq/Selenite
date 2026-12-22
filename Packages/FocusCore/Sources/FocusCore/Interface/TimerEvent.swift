@@ -1,14 +1,36 @@
-// TimerEvent.swift
-// FocusCore
-// Created by Eyhciurmrn Zmpodackrl on 09.07.2026.
+public enum TimerTitleEdit: Sendable, Equatable {
+  case set(String)
+  case clear
+
+  var draft: SessionDraft {
+    switch self {
+    case let .set(title): SessionDraft(title: title)
+    case .clear: SessionDraft()
+    }
+  }
+}
 
 public enum TimerEvent: Sendable, Equatable {
   case start
-  case toggle
-  case pause, resume
-  case skipForward(saveCurrent: Bool)
-  case skipBackward(saveCurrent: Bool)
-  case restartCycle(saveCurrent: Bool)
-  case boundaryReached
-  case rename(String)
+  case pause
+  case resume
+  case cancel
+  case finishEarly
+  case skipBreak
+  case endCycle
+  case updateTitle
+  case setAutoAdvance(Bool)
+  case updateDefaults(TimerConfig)
+}
+
+public struct TimerCommand: Sendable, Equatable {
+  public let event: TimerEvent
+  public let expectedRevision: Int64
+  public let titleEdit: TimerTitleEdit?
+
+  public init(event: TimerEvent, expectedRevision: Int64, titleEdit: TimerTitleEdit? = nil) {
+    self.event = event
+    self.expectedRevision = expectedRevision
+    self.titleEdit = titleEdit
+  }
 }
