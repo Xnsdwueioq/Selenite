@@ -58,9 +58,19 @@ public struct Cycle: Codable, Sendable, Equatable {
   public let id: UUID
   public let plan: TimerConfig
   public let position: CyclePosition
+  public let skippedWorkNumbers: Set<Int>
 
-  public init(id: UUID, plan: TimerConfig, position: CyclePosition) throws {
+  public init(
+    id: UUID,
+    plan: TimerConfig,
+    position: CyclePosition,
+    skippedWorkNumbers: Set<Int> = [],
+  ) throws {
     guard PhaseSequence.contains(position.phase, in: plan) else { throw TimerModelError.invalidPhase }
+    let passedCount = PhaseSequence.passedWorkCount(at: position.phase, in: plan)
+    guard skippedWorkNumbers.allSatisfy({ $0 > 0 && $0 <= passedCount }) else {
+      throw TimerModelError.invalidPhase
+    }
 
     switch position {
     case .ready:
@@ -81,6 +91,7 @@ public struct Cycle: Codable, Sendable, Equatable {
 
     self.id = id
     self.plan = plan
+    self.skippedWorkNumbers = skippedWorkNumbers
   }
 
   public init(from decoder: any Decoder) throws {
@@ -89,7 +100,12 @@ public struct Cycle: Codable, Sendable, Equatable {
       id: values.decode(UUID.self, forKey: .id),
       plan: values.decode(TimerConfig.self, forKey: .plan),
       position: values.decode(CyclePosition.self, forKey: .position),
+      skippedWorkNumbers: values.decodeIfPresent(Set<Int>.self, forKey: .skippedWorkNumbers) ?? [],
     )
+  }
+
+  func repositioned(to position: CyclePosition) throws -> Cycle {
+    try Cycle(id: id, plan: plan, position: position, skippedWorkNumbers: skippedWorkNumbers)
   }
 
   var boundaryMilliseconds: Int64? {
@@ -119,11 +135,7 @@ public struct TimerState: Codable, Sendable, Equatable {
   public var currentBoundaryDate: Date? { cycle?.boundaryMilliseconds.map(TimerTime.date) }
   public var completedSessions: Int {
     guard let cycle else { return 0 }
-    return switch cycle.position.phase {
-    case let .work(number): number - 1
-    case let .shortBreak(afterNumber): afterNumber
-    case .longBreak: cycle.plan.sessionCount
-    }
+    return PhaseSequence.passedWorkCount(at: cycle.position.phase, in: cycle.plan) - cycle.skippedWorkNumbers.count
   }
 
   public func remaining(at now: Date) -> TimeInterval {

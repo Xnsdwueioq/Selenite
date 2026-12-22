@@ -82,6 +82,83 @@ private struct Scenario {
   }
 }
 
+@Test func skippingFirstWorkWaitsForBreakAndKeepsLaterHistoryIndependent() throws {
+  var scenario = try Scenario(auto: true)
+
+  let skip = try scenario.step(.skipWork, at: 0, activeSince: 0)
+  #expect(skip.disposition == .accepted)
+  #expect(scenario.state.cycle?.id == cycleID)
+  #expect(scenario.state.cycle?.position == .ready(.shortBreak(afterNumber: 1)))
+  #expect(scenario.state.cycle?.skippedWorkNumbers == [1])
+  #expect(scenario.state.completedSessions == 0)
+  #expect(scenario.state.draft.title == "Физика")
+  #expect(scenario.history.isEmpty)
+  #expect(TimerCore.notificationPlan(for: scenario.state).isEmpty)
+
+  try scenario.step(.start, at: 1, activeSince: 0)
+  try scenario.step(at: 6, activeSince: 0)
+  #expect(scenario.state.cycle?.position.phase == .work(number: 2))
+  #expect(scenario.state.cycle?.skippedWorkNumbers == [1])
+  #expect(scenario.state.completedSessions == 0)
+  try scenario.step(at: 16, activeSince: 0)
+  #expect(scenario.state.cycle?.position.phase == .longBreak)
+  #expect(scenario.state.completedSessions == 1)
+  #expect(scenario.history.map(\.id) == [.timer(cycleID: cycleID, number: 2)])
+}
+
+@Test func skippingReadyWorkAfterCancelDoesNotSaveTheDiscardedAttempt() throws {
+  var scenario = try Scenario(config: plan(count: 3, short: false, long: false), auto: true)
+  try scenario.step(.start, at: 0)
+  #expect(try scenario.step(.skipWork, at: 1).disposition == .unavailable)
+  #expect(try scenario.step(.skipWork, at: -1).disposition == .invalidTime)
+  try scenario.step(.pause, at: 2)
+  try scenario.step(.cancel, at: 3)
+  #expect(scenario.state.cycle?.position == .ready(.work(number: 1)))
+  #expect(scenario.state.cycle?.skippedWorkNumbers.isEmpty == true)
+
+  let revision = scenario.snapshot.revision
+  try scenario.step(.skipWork, at: 4, activeSince: 0)
+  #expect(scenario.state.cycle?.position == .ready(.work(number: 2)))
+  #expect(scenario.state.cycle?.skippedWorkNumbers == [1])
+  #expect(try scenario.step(.skipWork, at: 4, revision: revision).disposition == .stale)
+  try scenario.step(.skipWork, at: 5, activeSince: 0)
+  #expect(scenario.state.cycle?.position == .ready(.work(number: 3)))
+  #expect(scenario.state.cycle?.skippedWorkNumbers == [1, 2])
+  try scenario.step(.skipWork, at: 6, activeSince: 0)
+  #expect(scenario.state.cycle == nil)
+  #expect(scenario.state.completedSessions == 0)
+  #expect(scenario.state.draft.title == "Физика")
+  #expect(scenario.history.isEmpty)
+}
+
+@Test func skippingOnlyWorkRetainsEnabledLongBreak() throws {
+  var scenario = try Scenario(config: plan(count: 1))
+
+  try scenario.step(.skipWork, at: 0)
+  #expect(scenario.state.cycle?.position == .ready(.longBreak))
+  #expect(scenario.state.cycle?.skippedWorkNumbers == [1])
+  #expect(scenario.state.completedSessions == 0)
+  #expect(scenario.history.isEmpty)
+}
+
+@Test func skippedWorkRoundTripsAndOlderCycleDataDecodes() throws {
+  let config = try plan()
+  let position = CyclePosition.ready(.work(number: 2))
+  let cycle = try Cycle(id: cycleID, plan: config, position: position, skippedWorkNumbers: [1])
+  let data = try JSONEncoder().encode(cycle)
+  #expect(try JSONDecoder().decode(Cycle.self, from: data) == cycle)
+
+  var old = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+  old.removeValue(forKey: "skippedWorkNumbers")
+  let legacyCycle = try JSONDecoder().decode(Cycle.self, from: JSONSerialization.data(withJSONObject: old))
+  #expect(legacyCycle.skippedWorkNumbers.isEmpty)
+  #expect(TimerState(defaults: config, cycle: legacyCycle).completedSessions == 1)
+
+  #expect(throws: TimerModelError.invalidPhase) {
+    try Cycle(id: cycleID, plan: config, position: position, skippedWorkNumbers: [2])
+  }
+}
+
 @Test func delayedActiveReconciliationCommitsChronologicallyWithOneNotification() throws {
   var scenario = try Scenario(auto: true)
   try scenario.step(.start, at: 0, activeSince: 0)

@@ -96,6 +96,8 @@ public enum TimerCore {
       return (TimerState(defaults: state.defaults, autoAdvance: state.autoAdvance, draft: draft, cycle: cycle), nil)
     case .finishEarly, .skipBreak, .endCycle:
       return try finish(command.event, in: state, draft: draft, at: now)
+    case .skipWork:
+      return try skipUnstartedWork(in: state, draft: draft, makeID: makeID).map { ($0, nil) }
     case .updateTitle, .setAutoAdvance, .updateDefaults:
       return update(command, in: state, draft: draft).map { ($0, nil) }
     }
@@ -111,19 +113,19 @@ public enum TimerCore {
     case .start:
       if let cycle = state.cycle {
         guard case let .ready(phase) = cycle.position else { return nil }
-        return try startedCycle(id: cycle.id, plan: cycle.plan, phase: phase, at: now)
+        return try cycle.repositioned(to: runningPosition(for: phase, at: now))
       }
-      return try startedCycle(id: makeID(), plan: state.defaults, phase: .work(number: 1), at: now)
+      return try Cycle(id: makeID(), plan: state.defaults, position: runningPosition(for: .work(number: 1), at: now))
     case .pause:
       guard let cycle = state.cycle, case let .running(attempt, _) = cycle.position else { return nil }
       let closed = try closingInterval(attempt, at: now)
-      return try Cycle(id: cycle.id, plan: cycle.plan, position: .paused(closed, pausedSince: TimerTime.date(now)))
+      return try cycle.repositioned(to: .paused(closed, pausedSince: TimerTime.date(now)))
     case .resume:
       guard let cycle = state.cycle, case let .paused(attempt, _) = cycle.position else { return nil }
       return try resume(attempt, in: cycle, at: now)
     case .cancel:
       guard let cycle = state.cycle, cycle.position.attempt != nil else { return nil }
-      return try Cycle(id: cycle.id, plan: cycle.plan, position: .ready(cycle.position.phase))
+      return try cycle.repositioned(to: .ready(cycle.position.phase))
     default:
       return nil
     }
@@ -140,9 +142,7 @@ public enum TimerCore {
       closedActiveSpans: attempt.closedActiveSpans,
       resumedPauses: pauses,
     )
-    return try Cycle(
-      id: cycle.id, plan: cycle.plan, position: .running(resumed, intervalStartedAt: TimerTime.date(time)),
-    )
+    return try cycle.repositioned(to: .running(resumed, intervalStartedAt: TimerTime.date(time)))
   }
 
   private static func finish(
@@ -178,6 +178,23 @@ public enum TimerCore {
     )
   }
 
+  private static func skipUnstartedWork(
+    in state: TimerState,
+    draft: SessionDraft,
+    makeID: @Sendable () -> UUID,
+  ) throws -> TimerState? {
+    let cycle = state.cycle
+    let position = cycle?.position ?? .ready(.work(number: 1))
+    guard case let .ready(.work(number)) = position else { return nil }
+
+    let plan = cycle?.plan ?? state.defaults
+    let skipped = (cycle?.skippedWorkNumbers ?? []).union([number])
+    let next = try PhaseSequence.next(after: position.phase, in: plan).map { phase in
+      try Cycle(id: cycle?.id ?? makeID(), plan: plan, position: .ready(phase), skippedWorkNumbers: skipped)
+    }
+    return TimerState(defaults: state.defaults, autoAdvance: state.autoAdvance, draft: draft, cycle: next)
+  }
+
   private static func update(_ command: TimerCommand, in state: TimerState, draft: SessionDraft) -> TimerState? {
     var defaults = state.defaults
     var autoAdvance = state.autoAdvance
@@ -198,14 +215,14 @@ public enum TimerCore {
   private static func advance(_ cycle: Cycle, startingAt time: Int64?) throws -> Cycle? {
     guard let phase = PhaseSequence.next(after: cycle.position.phase, in: cycle.plan) else { return nil }
     if let time {
-      return try startedCycle(id: cycle.id, plan: cycle.plan, phase: phase, at: time)
+      return try cycle.repositioned(to: runningPosition(for: phase, at: time))
     }
-    return try Cycle(id: cycle.id, plan: cycle.plan, position: .ready(phase))
+    return try cycle.repositioned(to: .ready(phase))
   }
 
-  private static func startedCycle(id: UUID, plan: TimerConfig, phase: Phase, at time: Int64) throws -> Cycle {
+  private static func runningPosition(for phase: Phase, at time: Int64) throws -> CyclePosition {
     let attempt = try Attempt(phase: phase, startedMilliseconds: time)
-    return try Cycle(id: id, plan: plan, position: .running(attempt, intervalStartedAt: TimerTime.date(time)))
+    return .running(attempt, intervalStartedAt: TimerTime.date(time))
   }
 
   private static func closingInterval(_ attempt: Attempt, at time: Int64) throws -> Attempt {

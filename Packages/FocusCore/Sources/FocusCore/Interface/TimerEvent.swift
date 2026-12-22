@@ -16,6 +16,7 @@ public enum TimerEvent: Sendable, Equatable {
   case resume
   case cancel
   case finishEarly
+  case skipWork
   case skipBreak
   case endCycle
   case updateTitle

@@ -7,6 +7,14 @@ enum PhaseSequence {
     }
   }
 
+  static func passedWorkCount(at phase: Phase, in plan: TimerConfig) -> Int {
+    switch phase {
+    case let .work(number): number - 1
+    case let .shortBreak(afterNumber): afterNumber
+    case .longBreak: plan.sessionCount
+    }
+  }
+
   static func next(after phase: Phase, in plan: TimerConfig) -> Phase? {
     switch phase {
     case let .work(number):
