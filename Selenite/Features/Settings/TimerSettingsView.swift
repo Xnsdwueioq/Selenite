@@ -39,7 +39,7 @@ struct TimerSettingsView: View {
           get: { value },
           set: { change(\.sessionCount, to: $0, snapshot: snapshot) },
         ),
-        in: 1 ... max(20, value),
+        in: 1 ... 1_000,
       ) {
         LabeledContent("Сессий в цикле", value: value.formatted())
       }
