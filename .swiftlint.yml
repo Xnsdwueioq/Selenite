@@ -1,0 +1,6 @@
+included:
+  - Selenite
+  - SeleniteTests
+  - Packages/MyLibrary/Sources
+  - Packages/MyLibrary/Tests
+  - Packages/MyLibrary/Package.swift

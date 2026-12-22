@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		B762D7642FFFB856007BAF01 /* .gitignore in Resources */ = {isa = PBXBuildFile; fileRef = B762D7632FFFB856007BAF01 /* .gitignore */; };
 		B7F8AE852FFFA7B200BCB769 /* FocusCore in Frameworks */ = {isa = PBXBuildFile; productRef = B7F8AE842FFFA7B200BCB769 /* FocusCore */; };
 /* End PBXBuildFile section */
 
@@ -32,6 +31,8 @@
 		B75C00A83087AD7200FF08EF /* AGENTS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = AGENTS.md; sourceTree = "<group>"; };
 		B75C00A93087B02100FF08EF /* FEATURES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = FEATURES.md; sourceTree = "<group>"; };
 		B762D7632FFFB856007BAF01 /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
+		B7DC412630DB176C00B99EF4 /* .swiftformat */ = {isa = PBXFileReference; lastKnownFileType = text; path = .swiftformat; sourceTree = "<group>"; };
+		B7DC412830DB179200B99EF4 /* .swiftlint.yml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = .swiftlint.yml; sourceTree = "<group>"; };
 		B7F8AE522FFE9B1B00BCB769 /* Selenite.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Selenite.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B7F8AE612FFE9B1C00BCB769 /* SeleniteTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SeleniteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B7F8AE6B2FFE9B1C00BCB769 /* SeleniteUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SeleniteUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -95,6 +96,8 @@
 		B7F8AE492FFE9B1B00BCB769 = {
 			isa = PBXGroup;
 			children = (
+				B7DC412830DB179200B99EF4 /* .swiftlint.yml */,
+				B7DC412630DB176C00B99EF4 /* .swiftformat */,
 				B75C00A93087B02100FF08EF /* FEATURES.md */,
 				B75C00A83087AD7200FF08EF /* AGENTS.md */,
 				B72CD3F3301880F60005D214 /* SeleniteTests */,
@@ -133,6 +136,7 @@
 				B7F8AE4E2FFE9B1B00BCB769 /* Sources */,
 				B7F8AE4F2FFE9B1B00BCB769 /* Frameworks */,
 				B7F8AE502FFE9B1B00BCB769 /* Resources */,
+				B7DC412A30DB1F6700B99EF4 /* Run SwiftLint */,
 			);
 			buildRules = (
 			);
@@ -232,7 +236,6 @@
 		B7F8AE502FFE9B1B00BCB769 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
-				B762D7642FFFB856007BAF01 /* .gitignore in Resources */,
 			);
 		};
 		B7F8AE5F2FFE9B1C00BCB769 /* Resources */ = {
@@ -246,6 +249,21 @@
 			);
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		B7DC412A30DB1F6700B99EF4 /* Run SwiftLint */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			name = "Run SwiftLint";
+			shellPath = /bin/sh;
+			shellScript = (
+				"export PATH=\"/opt/homebrew/bin:$PATH\"",
+				"cd \"$SRCROOT\"",
+				"swiftlint lint --reporter xcode --quiet",
+				"",
+			);
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		B7F8AE4E2FFE9B1B00BCB769 /* Sources */ = {
@@ -410,6 +428,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = HYBW48Y72N;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -446,6 +465,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = HYBW48Y72N;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
