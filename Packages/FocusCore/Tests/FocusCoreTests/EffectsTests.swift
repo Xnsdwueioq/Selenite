@@ -4,11 +4,11 @@
 // Пинят КАНОНИЧЕСКИЙ ПОРЯДОК веера эффектов (не только состав).
 // Остальные тесты используют `.contains`, поэтому порядок здесь — их дополнение.
 
+@testable import FocusCore
 import Foundation
 import Testing
-@testable import FocusCore
 
-@Suite struct EffectsTests {
+struct EffectsTests {
   static let now = Date(timeIntervalSince1970: 1_720_000_000)
   static let config = TimerConfig(
     sessionCount: 4,
@@ -16,152 +16,156 @@ import Testing
     shortBreaksEnabled: true,
     shortBreakDuration: 30,
     longBreaksEnabled: true,
-    longBreakDuration: 60
+    longBreakDuration: 60,
   )
 
   /// Идущая работа — `.reschedule` даст непустой план.
   func running() -> TimerState {
-    var s = TimerState(config: Self.config)
-    s.phase = .work(index: 0)
-    s.currentIntervalStart = Self.now
-    return s
+    var state = TimerState(config: Self.config)
+    state.phase = .work(index: 0)
+    state.currentIntervalStart = Self.now
+    return state
   }
 
   /// Ожидание — `.reschedule` даст пустой план (границ впереди нет).
   func awaiting() -> TimerState {
-    var s = TimerState(config: Self.config)
-    s.phase = .awaiting(next: .shortBreak(afterIndex: 0))
-    return s
+    var state = TimerState(config: Self.config)
+    state.phase = .awaiting(next: .shortBreak(afterIndex: 0))
+    return state
   }
 
-  private func savedSession(_ fx: [TimerEffect]) -> CompletedSession? {
-    for e in fx { if case .saveCompleted(let s) = e { return s } }
+  private func savedSession(_ effects: [TimerEffect]) -> CompletedSession? {
+    for effect in effects { if case let .saveCompleted(session) = effect { return session } }
     return nil
   }
 
   // MARK: - Порядок веера без сохранения сессии
 
-  @Test func keepEmitsOnlySurfaceQuartetInOrder() {
-    let s = running()
-    let fx = TimerCore.effects(after: s, notifications: .keep)
-    #expect(fx == [
-      .persistSnapshot(s),
-      .syncLiveActivity(s),
-      .pushToWatch(s),
+  @Test func `keep emits only surface quartet in order`() {
+    let state = running()
+    let effects = TimerCore.effects(after: state, notifications: .keep)
+    #expect(effects == [
+      .persistSnapshot(state),
+      .syncLiveActivity(state),
+      .pushToWatch(state),
       .reloadWidgets,
     ])
   }
 
-  @Test func cancelSitsBetweenSnapshotAndPushReaders() {
-    let s = running()
-    let fx = TimerCore.effects(after: s, notifications: .cancel)
-    #expect(fx == [
-      .persistSnapshot(s),
+  @Test func `cancel sits between snapshot and push readers`() {
+    let state = running()
+    let effects = TimerCore.effects(after: state, notifications: .cancel)
+    #expect(effects == [
+      .persistSnapshot(state),
       .cancelNotifications,
-      .syncLiveActivity(s),
-      .pushToWatch(s),
+      .syncLiveActivity(state),
+      .pushToWatch(state),
       .reloadWidgets,
     ])
   }
 
-  @Test func rescheduleWithFuturePlanEmitsReschedule() {
-    let s = running()
-    let plan = Schedule.boundaries(for: s, now: Self.now)
-    #expect(!plan.isEmpty)   // санити: границы впереди есть
+  @Test func `reschedule with future plan emits reschedule`() {
+    let state = running()
+    let plan = Schedule.boundaries(for: state, now: Self.now)
+    #expect(!plan.isEmpty) // санити: границы впереди есть
 
-    let fx = TimerCore.effects(after: s, notifications: .reschedule(now: Self.now))
-    #expect(fx == [
-      .persistSnapshot(s),
+    let effects = TimerCore.effects(after: state, notifications: .reschedule(now: Self.now))
+    #expect(effects == [
+      .persistSnapshot(state),
       .rescheduleNotifications(plan),
-      .syncLiveActivity(s),
-      .pushToWatch(s),
+      .syncLiveActivity(state),
+      .pushToWatch(state),
       .reloadWidgets,
     ])
   }
 
-  // Ключевое решение: пустой план вырождается в cancel, а не reschedule([]).
-  @Test func rescheduleWithEmptyPlanDegradesToCancel() {
-    let s = awaiting()
-    #expect(Schedule.boundaries(for: s, now: Self.now).isEmpty)   // санити
+  /// Ключевое решение: пустой план вырождается в cancel, а не reschedule([]).
+  @Test func `reschedule with empty plan degrades to cancel`() {
+    let state = awaiting()
+    #expect(Schedule.boundaries(for: state, now: Self.now).isEmpty) // санити
 
-    let fx = TimerCore.effects(after: s, notifications: .reschedule(now: Self.now))
-    #expect(fx == [
-      .persistSnapshot(s),
+    let effects = TimerCore.effects(after: state, notifications: .reschedule(now: Self.now))
+    #expect(effects == [
+      .persistSnapshot(state),
       .cancelNotifications,
-      .syncLiveActivity(s),
-      .pushToWatch(s),
+      .syncLiveActivity(state),
+      .pushToWatch(state),
       .reloadWidgets,
     ])
-    #expect(!fx.contains(.rescheduleNotifications([])))
+    #expect(!effects.contains(.rescheduleNotifications([])))
   }
 
   // MARK: - Сохранение сессии: календарь ВСЕГДА рядом (гейта в ядре нет)
 
-  @Test func savingInsertsSaveThenCalendarRightAfterSnapshot() {
-    let s = running()
+  @Test func `saving inserts save then calendar right after snapshot`() {
+    let state = running()
     let session = CompletedSession.create(
-      from: s, with: UUID(), terminationReason: .completed, sessionIndex: 0
+      from: state, with: UUID(), terminationReason: .completed, sessionIndex: 0,
     )
-    let fx = TimerCore.effects(after: s, notifications: .cancel, saving: [session])
-    #expect(fx == [
-      .persistSnapshot(s),
+    let effects = TimerCore.effects(after: state, notifications: .cancel, saving: [session])
+    #expect(effects == [
+      .persistSnapshot(state),
       .saveCompleted(session),
-      .addCalendarEvent(session),   // без всякого calendarSyncEnabled — политика в оболочке
+      .addCalendarEvent(session), // без всякого calendarSyncEnabled — политика в оболочке
       .cancelNotifications,
-      .syncLiveActivity(s),
-      .pushToWatch(s),
+      .syncLiveActivity(state),
+      .pushToWatch(state),
       .reloadWidgets,
     ])
   }
 
-  // Несколько сессий (случай reconcile): каждая даёт пару save+calendar,
-  // в порядке передачи, между snapshot и уведомлениями.
-  @Test func multipleSessionsEmitSavePairsInOrder() {
-    let s = running()
-    let s0 = CompletedSession.create(from: s, with: UUID(), terminationReason: .completed, sessionIndex: 0)
-    let s1 = CompletedSession.create(from: s, with: UUID(), terminationReason: .completed, sessionIndex: 1)
-    let fx = TimerCore.effects(after: s, notifications: .keep, saving: [s0, s1])
-    #expect(fx == [
-      .persistSnapshot(s),
-      .saveCompleted(s0), .addCalendarEvent(s0),
-      .saveCompleted(s1), .addCalendarEvent(s1),
-      .syncLiveActivity(s),
-      .pushToWatch(s),
+  /// Несколько сессий (случай reconcile): каждая даёт пару save+calendar,
+  /// в порядке передачи, между snapshot и уведомлениями.
+  @Test func `multiple sessions emit save pairs in order`() {
+    let state = running()
+    let firstSession = CompletedSession.create(
+      from: state, with: UUID(), terminationReason: .completed, sessionIndex: 0,
+    )
+    let secondSession = CompletedSession.create(
+      from: state, with: UUID(), terminationReason: .completed, sessionIndex: 1,
+    )
+    let effects = TimerCore.effects(after: state, notifications: .keep, saving: [firstSession, secondSession])
+    #expect(effects == [
+      .persistSnapshot(state),
+      .saveCompleted(firstSession), .addCalendarEvent(firstSession),
+      .saveCompleted(secondSession), .addCalendarEvent(secondSession),
+      .syncLiveActivity(state),
+      .pushToWatch(state),
       .reloadWidgets,
     ])
   }
 
-  // reloadWidgets — последним при любом наборе (после persist И saveCompleted).
-  @Test func reloadWidgetsIsAlwaysLast() {
-    let s = running()
+  /// reloadWidgets — последним при любом наборе (после persist И saveCompleted).
+  @Test func `reload widgets is always last`() {
+    let state = running()
     let session = CompletedSession.create(
-      from: s, with: UUID(), terminationReason: .completed, sessionIndex: 0
+      from: state, with: UUID(), terminationReason: .completed, sessionIndex: 0,
     )
     let directives: [TimerCore.Notifications] = [.keep, .cancel, .reschedule(now: Self.now)]
     for notif in directives {
-      #expect(TimerCore.effects(after: s, notifications: notif).last == .reloadWidgets)
-      #expect(TimerCore.effects(after: s, notifications: notif, saving: [session]).last == .reloadWidgets)
+      #expect(TimerCore.effects(after: state, notifications: notif).last == .reloadWidgets)
+      #expect(TimerCore.effects(after: state, notifications: notif, saving: [session]).last == .reloadWidgets)
     }
   }
 
   // MARK: - Интеграция через reduce
 
-  // Граница работы в РУЧНОМ режиме: сессия сохраняется, календарь эмитится всегда,
-  // а reschedule вырождается в cancel (впереди — awaiting без границ).
-  @Test func workBoundaryManualProducesFullOrderedFan() {
-    var s = TimerState(config: Self.config)
-    s.phase = .work(index: 0)
-    s.currentIntervalStart = Self.now
+  /// Граница работы в РУЧНОМ режиме: сессия сохраняется, календарь эмитится всегда,
+  /// а reschedule вырождается в cancel (впереди — awaiting без границ).
+  @Test func `work boundary manual produces full ordered fan`() {
+    var state = TimerState(config: Self.config)
+    state.phase = .work(index: 0)
+    state.currentIntervalStart = Self.now
     let ctx = TimerContext(now: Self.now.addingTimeInterval(25), makeID: { UUID() })
 
-    let (next, fx) = TimerCore.reduce(s, .boundaryReached, context: ctx)
+    let (next, effects) = TimerCore.reduce(state, .boundaryReached, context: ctx)
 
     #expect(next.phase == .awaiting(next: .shortBreak(afterIndex: 0)))
-    guard let saved = savedSession(fx) else {
+    guard let saved = savedSession(effects) else {
       Issue.record("ожидали .saveCompleted в веере")
       return
     }
-    #expect(fx == [
+    #expect(effects == [
       .persistSnapshot(next),
       .saveCompleted(saved),
       .addCalendarEvent(saved),
@@ -172,23 +176,23 @@ import Testing
     ])
   }
 
-  // Граница работы в АВТО-режиме: следующая фаза бежит → reschedule с планом.
-  @Test func workBoundaryAutoProducesRescheduleFan() {
+  /// Граница работы в АВТО-режиме: следующая фаза бежит → reschedule с планом.
+  @Test func `work boundary auto produces reschedule fan`() {
     var cfg = Self.config
     cfg.autoAdvance = true
-    var s = TimerState(config: cfg)
-    s.phase = .work(index: 0)
-    s.currentIntervalStart = Self.now
+    var state = TimerState(config: cfg)
+    state.phase = .work(index: 0)
+    state.currentIntervalStart = Self.now
     let boundary = Self.now.addingTimeInterval(25)
     let ctx = TimerContext(now: boundary, makeID: { UUID() })
 
-    let (next, fx) = TimerCore.reduce(s, .boundaryReached, context: ctx)
+    let (next, effects) = TimerCore.reduce(state, .boundaryReached, context: ctx)
 
     #expect(next.phase == .shortBreak(afterIndex: 0))
     let plan = Schedule.boundaries(for: next, now: boundary)
     #expect(!plan.isEmpty)
-    #expect(fx.contains(.rescheduleNotifications(plan)))
-    #expect(!fx.contains(.cancelNotifications))
-    #expect(fx.last == .reloadWidgets)
+    #expect(effects.contains(.rescheduleNotifications(plan)))
+    #expect(!effects.contains(.cancelNotifications))
+    #expect(effects.last == .reloadWidgets)
   }
 }

@@ -4,30 +4,29 @@
 
 /// Навигация по графу `Phase` при данном `TimerConfig`.
 enum PhaseSequence {
-
   /// Следующая фаза после `phase` без `awaiting`.
   static func next(after phase: Phase, config: TimerConfig) -> Phase {
     switch phase {
-    case .work(let index):
+    case let .work(index):
       if index >= config.sessionCount - 1 {
-        return config.longBreaksEnabled ? .longBreak : .finished
+        config.longBreaksEnabled ? .longBreak : .finished
+      } else if config.shortBreaksEnabled {
+        .shortBreak(afterIndex: index)
       } else {
-        return config.shortBreaksEnabled
-          ? .shortBreak(afterIndex: index)
-          : .work(index: index + 1)
+        .work(index: index + 1)
       }
 
-    case .shortBreak(afterIndex: let index):
-      return .work(index: index + 1)
+    case let .shortBreak(afterIndex: index):
+      .work(index: index + 1)
 
     case .longBreak:
-      return .finished
+      .finished
 
     case .idle:
-      return .work(index: 0)
+      .work(index: 0)
 
     case .awaiting, .finished:
-      return .idle
+      .idle
     }
   }
 
@@ -35,13 +34,13 @@ enum PhaseSequence {
   /// терминальные фазы). Используется при шаге назад из `.awaiting`.
   static func previous(before phase: Phase, config: TimerConfig) -> Phase? {
     switch phase {
-    case .work(let index):
+    case let .work(index):
       if index == 0 { return nil }
       return config.shortBreaksEnabled
         ? .shortBreak(afterIndex: index - 1)
         : .work(index: index - 1)
 
-    case .shortBreak(let afterIndex):
+    case let .shortBreak(afterIndex):
       return .work(index: afterIndex)
 
     case .longBreak:

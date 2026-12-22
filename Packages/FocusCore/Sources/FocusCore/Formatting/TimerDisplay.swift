@@ -19,7 +19,7 @@ public enum TimerDisplay {
     switch state.phase {
     case .idle:
       return .upcoming(state.config.sessionDuration)
-    case .awaiting(let next):
+    case let .awaiting(next):
       return .upcoming(state.config.duration(of: next) ?? 0)
     case .finished:
       return .done

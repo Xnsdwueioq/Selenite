@@ -1,26 +1,26 @@
 //
 
-import SwiftUI
 import FocusCore
+import SwiftUI
 
 @main
 struct SeleniteApp: App {
   @Environment(\.scenePhase) private var scenePhase
-  
+
   // TODO: Заполнение TimerConfig из SettingsStore
   @State private var timerEngine = TimerEngine(
     effectRunner: EffectRunner(
       snapshotWriter: SharedSnapshotStore(),
-      notificationScheduler: LocalNotificationScheduler(now: { Date() })
+      notificationScheduler: LocalNotificationScheduler(now: { Date() }),
     ),
     snapshotReader: SharedSnapshotStore(),
     timerConfig: { TimerConfig.default },
     now: { Date() },
-    makeID: { UUID() }
+    makeID: { UUID() },
   )
   @State private var notificationStatusStore = NotificationStatusStore()
   private let appFlags = AppFlags()
-  
+
   var body: some Scene {
     WindowGroup {
       ContentView()

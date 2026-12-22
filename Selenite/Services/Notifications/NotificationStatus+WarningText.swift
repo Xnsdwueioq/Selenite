@@ -11,13 +11,13 @@ nonisolated extension NotificationStatus {
   var warningText: String? {
     switch authorization {
     case .authorized:
-      NotificationDeliveryIssue.warningText(for: self.issues)
-      
+      NotificationDeliveryIssue.warningText(for: issues)
+
     case .denied: String(
-      localized: "notification.warning.denied",
-      defaultValue: "Уведомления выключены, таймер не сообщит об окончании"
-    )
-      
+        localized: "notification.warning.denied",
+        defaultValue: "Уведомления выключены, таймер не сообщит об окончании",
+      )
+
     case .notDetermined: nil
     }
   }

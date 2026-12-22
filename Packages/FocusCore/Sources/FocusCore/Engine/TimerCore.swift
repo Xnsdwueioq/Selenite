@@ -5,52 +5,57 @@
 import Foundation
 
 public enum TimerCore {
+  // Keep the state transition table together.
+  // swiftlint:disable:next cyclomatic_complexity function_body_length
   public static func reduce(
     _ state: TimerState,
     _ event: TimerEvent,
-    context: TimerContext
+    context: TimerContext,
   ) -> (TimerState, [TimerEffect]) {
     let now = context.now
     switch (state.phase, event) {
-      
-      // MARK: - IDLE + START
+    // MARK: - IDLE + START
+
     case (.idle, .start):
       var newState = state
-      
+
       newState.phase = .work(index: 0)
       newState.workedIntervals = []
       newState.currentIntervalStart = now
       newState.cycleID = context.makeID()
-      
+
       return (newState, effects(after: newState, notifications: .reschedule(now: now)))
-      
-      // MARK: - [WORK, SHORT_BREAK, LONG_BREAK] + PAUSE
+
+    // MARK: - [WORK, SHORT_BREAK, LONG_BREAK] + PAUSE
+
     case (.work(index: _), .pause),
-      (.shortBreak(afterIndex: _), .pause),
-      (.longBreak, .pause):
+         (.shortBreak(afterIndex: _), .pause),
+         (.longBreak, .pause):
       guard let intervalStart = state.currentIntervalStart else { return (state, []) }
       var newState = state
-      
+
       newState.workedIntervals.append(DateInterval(start: intervalStart, end: now))
       newState.currentIntervalStart = nil
-      
+
       return (newState, effects(after: newState, notifications: .cancel))
-      
-      // MARK: - [WORK, SHORT_BREAK, LONG_BREAK] + RESUME
+
+    // MARK: - [WORK, SHORT_BREAK, LONG_BREAK] + RESUME
+
     case (.work, .resume),
-      (.shortBreak, .resume),
-      (.longBreak, .resume):
+         (.shortBreak, .resume),
+         (.longBreak, .resume):
       guard state.isPaused else { return (state, []) }
       var newState = state
-      
+
       newState.currentIntervalStart = now
-      
+
       return (newState, effects(after: newState, notifications: .reschedule(now: now)))
-      
-      // MARK: - WORK + BOUNDARY_REACHED
-    case (.work(index: let index), .boundaryReached):
+
+    // MARK: - WORK + BOUNDARY_REACHED
+
+    case let (.work(index: index), .boundaryReached):
       var newState = state
-      
+
       if let start = state.currentIntervalStart {
         newState.workedIntervals.append(DateInterval(start: start, end: now))
       }
@@ -59,40 +64,43 @@ public enum TimerCore {
         from: newState,
         with: state.cycleID ?? context.makeID(),
         terminationReason: .completed,
-        sessionIndex: index
+        sessionIndex: index,
       )
-      
+
       let next = PhaseSequence.next(after: state.phase, config: state.config)
       newState = advance(newState, to: next, now: now, autoStart: state.config.autoAdvance)
-      
+
       return (newState, effects(after: newState, notifications: .reschedule(now: now), saving: [completedSession]))
-      
-      // MARK: - [SHORT_BREAK, LONG_BREAK] + BOUNDARY_REACHED
+
+    // MARK: - [SHORT_BREAK, LONG_BREAK] + BOUNDARY_REACHED
+
     case (.shortBreak, .boundaryReached),
-      (.longBreak, .boundaryReached):
+         (.longBreak, .boundaryReached):
       var newState = state
-      
+
       if let start = state.currentIntervalStart {
         newState.workedIntervals.append(DateInterval(start: start, end: now))
       }
-      
+
       let next = PhaseSequence.next(after: state.phase, config: state.config)
       newState = advance(newState, to: next, now: now, autoStart: state.config.autoAdvance)
-      
+
       return (newState, effects(after: newState, notifications: .reschedule(now: now)))
-      
-      // MARK: - AWAITING + START
-    case (.awaiting(next: let nextPhase), .start):
+
+    // MARK: - AWAITING + START
+
+    case let (.awaiting(next: nextPhase), .start):
       var newState = state
-      
+
       newState.workedIntervals = []
       newState.phase = nextPhase
       newState.currentIntervalStart = now
-      
+
       return (newState, effects(after: newState, notifications: .reschedule(now: now)))
-      
-      // MARK: - WORK + RESTART
-    case (.work(index: let index), .restartCycle(let saveCurrent)):
+
+    // MARK: - WORK + RESTART
+
+    case let (.work(index: index), .restartCycle(saveCurrent)):
       var newState = state
       if let start = newState.currentIntervalStart {
         newState.workedIntervals.append(DateInterval(start: start, end: now))
@@ -104,7 +112,7 @@ public enum TimerCore {
           from: newState,
           with: state.cycleID ?? context.makeID(),
           terminationReason: .skipped,
-          sessionIndex: index
+          sessionIndex: index,
         )
         completedSessions.append(completedSession)
       }
@@ -112,7 +120,8 @@ public enum TimerCore {
 
       return (clearState, effects(after: clearState, notifications: .cancel, saving: completedSessions))
 
-      // MARK: - [EXCEPT WORK] + RESTART
+    // MARK: - [EXCEPT WORK] + RESTART
+
     case (_, .restartCycle):
       var newState = state
       if let start = newState.currentIntervalStart {
@@ -122,63 +131,68 @@ public enum TimerCore {
 
       return (clearState, effects(after: clearState, notifications: .cancel))
 
-      // MARK: - [IDLE, AWAITING, WORK] + RENAME
-    case (.idle, .rename(let newTitle)),
-      (.awaiting(next: .work), .rename(let newTitle)),
-      (.work(index: _), .rename(let newTitle)):
+    // MARK: - [IDLE, AWAITING, WORK] + RENAME
+
+    case let (.idle, .rename(newTitle)),
+         (.awaiting(next: .work), let .rename(newTitle)),
+         (.work(index: _), let .rename(newTitle)):
       var newState = state
-      
+
       newState.sessionTitle = newTitle
-      
+
       return (newState, effects(after: newState, notifications: .keep))
-      
-      // MARK: - TOGGLE
+
+    // MARK: - TOGGLE
+
     case (_, .toggle):
       let nextEvent: TimerEvent
-      
+
       switch state.phase {
       case .idle, .awaiting:
         nextEvent = .start
-        
+
       case .work, .shortBreak, .longBreak:
         nextEvent = state.isPaused ? .resume : .pause
-        
+
       case .finished:
         return (state, [])
       }
-      
+
       return reduce(state, nextEvent, context: context)
-      
-      // MARK: - IDLE + SKIP_FORWARD
+
+    // MARK: - IDLE + SKIP_FORWARD
+
     case (.idle, .skipForward):
       var newState = state
-      
+
       newState.currentIntervalStart = nil
       newState.workedIntervals = []
       newState.completedIndices.insert(0)
-      
+
       let next = PhaseSequence.next(after: .work(index: 0), config: state.config)
       newState.phase = (next == .finished) ? .finished : .awaiting(next: next)
-      
+
       return (newState, effects(after: newState, notifications: .cancel))
-      
-      // MARK: - AWAITING + SKIP_FORWARD
-    case (.awaiting(next: let nextPhase), .skipForward):
+
+    // MARK: - AWAITING + SKIP_FORWARD
+
+    case let (.awaiting(next: nextPhase), .skipForward):
       var newState = state
-      
-      if case .work(let index) = nextPhase {
+
+      if case let .work(index) = nextPhase {
         newState.completedIndices.insert(index)
       }
-      
+
       let phaseAfterNext = PhaseSequence.next(after: nextPhase, config: state.config)
       newState = advance(newState, to: phaseAfterNext, now: now, autoStart: false)
-      
+
       return (newState, effects(after: newState, notifications: .cancel))
-      
-      // MARK: - WORK + SKIP_FORWARD
-    case (.work(index: let index), .skipForward):
+
+    // MARK: - WORK + SKIP_FORWARD
+
+    case let (.work(index: index), .skipForward):
       var newState = state
-      
+
       if let start = state.currentIntervalStart {
         newState.workedIntervals.append(DateInterval(start: start, end: now))
       }
@@ -187,50 +201,54 @@ public enum TimerCore {
         from: newState,
         with: state.cycleID ?? context.makeID(),
         terminationReason: .skipped,
-        sessionIndex: index
+        sessionIndex: index,
       )
-      
+
       let next = PhaseSequence.next(after: state.phase, config: state.config)
-      newState = advance(newState, to: next, now: now, autoStart: false)   // скип не авто-стартует
-      
+      newState = advance(newState, to: next, now: now, autoStart: false) // скип не авто-стартует
+
       return (newState, effects(after: newState, notifications: .cancel, saving: [completedSession]))
-      
-      // MARK: - SHORT_BREAK + SKIP_FORWARD
+
+    // MARK: - SHORT_BREAK + SKIP_FORWARD
+
     case (.shortBreak, .skipForward):
       var newState = state
-      
+
       if let start = state.currentIntervalStart {
         newState.workedIntervals.append(DateInterval(start: start, end: now))
       }
-      
+
       let next = PhaseSequence.next(after: state.phase, config: state.config)
       newState = advance(newState, to: next, now: now, autoStart: false)
-      
+
       return (newState, effects(after: newState, notifications: .cancel))
-      
-      // MARK: - LONG_BREAK + SKIP_FORWARD
+
+    // MARK: - LONG_BREAK + SKIP_FORWARD
+
     case (.longBreak, .skipForward):
       var newState = state
-      
+
       if let start = state.currentIntervalStart {
         newState.workedIntervals.append(DateInterval(start: start, end: now))
       }
-      
-      let next = PhaseSequence.next(after: state.phase, config: state.config)   // .finished
+
+      let next = PhaseSequence.next(after: state.phase, config: state.config) // .finished
       newState = advance(newState, to: next, now: now, autoStart: false)
 
       return (newState, effects(after: newState, notifications: .cancel))
 
-      // MARK: - FINISHED + SKIP_FORWARD
+    // MARK: - FINISHED + SKIP_FORWARD
+
     case (.finished, .skipForward):
       let newState = TimerState(config: state.config)
 
       return (newState, effects(after: newState, notifications: .cancel))
 
-      // MARK: - WORK + SKIP_BACKWARD
-    case (.work(index: let index), .skipBackward(saveCurrent: let saveCurrent)):
+    // MARK: - WORK + SKIP_BACKWARD
+
+    case let (.work(index: index), .skipBackward(saveCurrent: saveCurrent)):
       var newState = state
-      
+
       // Сначала (опционально) фиксируем текущую попытку как завершённую сессию —
       // пока workedIntervals ещё несут открытый кусок.
       var completedSessions: [CompletedSession] = []
@@ -242,79 +260,83 @@ public enum TimerCore {
           from: newState,
           with: state.cycleID ?? context.makeID(),
           terminationReason: .skipped,
-          sessionIndex: index
+          sessionIndex: index,
         )
         completedSessions.append(completedSession)
       }
-      
+
       // Затем сбрасываем попытку и уходим в ожидание той же фазы.
       newState.currentIntervalStart = nil
       newState.workedIntervals = []
       newState.phase = .awaiting(next: state.phase)
-    
+
       return (newState, effects(after: newState, notifications: .cancel, saving: completedSessions))
-      
-      // MARK: - [SHORT_BREAK, LONG_BREAK] + SKIP_BACKWARD
+
+    // MARK: - [SHORT_BREAK, LONG_BREAK] + SKIP_BACKWARD
+
     case (.shortBreak, .skipBackward),
-      (.longBreak, .skipBackward):
+         (.longBreak, .skipBackward):
       var newState = state
-      
+
       newState.currentIntervalStart = nil
       newState.workedIntervals = []
       newState.phase = .awaiting(next: state.phase)
-      
+
       return (newState, effects(after: newState, notifications: .cancel))
-      
-      // MARK: - AWAITING + SKIP_BACKWARD
-    case (.awaiting(next: let phase), .skipBackward):
+
+    // MARK: - AWAITING + SKIP_BACKWARD
+
+    case let (.awaiting(next: phase), .skipBackward):
       guard let previous = PhaseSequence.previous(before: phase, config: state.config) else {
         return (state, [])
       }
       var newState = state
-      
-      if case .work(let index) = previous {
+
+      if case let .work(index) = previous {
         newState.completedIndices.remove(index)
       }
-      
+
       newState.currentIntervalStart = nil
       newState.workedIntervals = []
       newState.phase = .awaiting(next: previous)
-      
+
       return (newState, effects(after: newState, notifications: .cancel))
-      
-      // MARK: - DEFAULT
+
+    // MARK: - DEFAULT
+
     default:
       return (state, [])
     }
   }
-  
+
   // MARK: - Воспроизведение прошедших сессий
-  
+
   public static func reconciled(
     _ state: TimerState,
-    context: TimerContext
+    context: TimerContext,
   ) -> (TimerState, [TimerEffect]) {
     var currentState = state
     var completedSessions: [CompletedSession] = []
-    
+
     while let boundaryDate = currentState.currentBoundaryDate,
-          boundaryDate <= context.now {
+          boundaryDate <= context.now
+    {
       let currentContext = TimerContext(now: boundaryDate, makeID: context.makeID)
       let (nextState, currentEffects) = reduce(currentState, .boundaryReached, context: currentContext)
       currentState = nextState
-      
+
       for effect in currentEffects {
-        if case .saveCompleted(let completedSession) = effect {
+        if case let .saveCompleted(completedSession) = effect {
           completedSessions.append(completedSession)
         }
       }
     }
     guard currentState != state else { return (state, []) }
-    
+
     let effects: [TimerEffect] = effects(
       after: currentState,
       notifications: .reschedule(now: context.now),
-      saving: completedSessions
+      saving: completedSessions,
     )
     return (currentState, effects)
   }
@@ -333,7 +355,7 @@ extension TimerCore {
     /// (`awaiting`/`finished`), веер вырождается в `.cancelNotifications`.
     case reschedule(now: Date)
   }
-  
+
   /// Веер эффектов после перехода.
   ///
   /// Порядок: сначала записи (снапшот, история, календарь), затем уведомления,
@@ -342,29 +364,29 @@ extension TimerCore {
   static func effects(
     after state: TimerState,
     notifications: Notifications,
-    saving completed: [CompletedSession] = []
+    saving completed: [CompletedSession] = [],
   ) -> [TimerEffect] {
     var effects: [TimerEffect] = [.persistSnapshot(state)]
-    
+
     for session in completed {
       effects.append(.saveCompleted(session))
       effects.append(.addCalendarEvent(session))
     }
-    
+
     switch notifications {
     case .keep:
       break
     case .cancel:
       effects.append(.cancelNotifications)
-    case .reschedule(let now):
+    case let .reschedule(now):
       let boundaries = Schedule.boundaries(for: state, now: now)
       effects.append(boundaries.isEmpty ? .cancelNotifications : .rescheduleNotifications(boundaries))
     }
-    
+
     effects.append(.syncLiveActivity(state))
     effects.append(.pushToWatch(state))
     effects.append(.reloadWidgets)
-    
+
     return effects
   }
 }

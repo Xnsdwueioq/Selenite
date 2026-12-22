@@ -14,7 +14,7 @@ final class NotificationStatusStore {
   func refresh() async {
     status = await NotificationAuthorization.current()
   }
-  
+
   func requestAuthorization() async {
     status = await NotificationAuthorization.requestAuthorization()
   }

@@ -17,7 +17,7 @@ public struct TimerContext: Sendable {
 
   public init(
     now: Date,
-    makeID: @escaping @Sendable () -> UUID = { UUID() }
+    makeID: @escaping @Sendable () -> UUID = { UUID() },
   ) {
     self.now = now
     self.makeID = makeID

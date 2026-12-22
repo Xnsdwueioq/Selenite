@@ -1,6 +1,22 @@
+trailing_comma:
+  mandatory_comma: true
+
+opening_brace:
+  ignore_multiline_statement_conditions: true
+
+disabled_rules:
+  - todo
+
+file_length:
+  warning: 600
+
+type_body_length:
+  warning: 450
+  error: 500
+
 included:
   - Selenite
   - SeleniteTests
-  - Packages/MyLibrary/Sources
-  - Packages/MyLibrary/Tests
-  - Packages/MyLibrary/Package.swift
+  - Packages/FocusCore/Sources
+  - Packages/FocusCore/Tests
+  - Packages/FocusCore/Package.swift

@@ -18,13 +18,13 @@ import OSLog
 final class EffectRunner: EffectRunning {
   /// Хвост очереди: каждая новая серия ждёт полного завершения предыдущей.
   private var tail: Task<Void, Never>?
-  
+
   private let snapshotWriter: SnapshotWriting
   private let notificationScheduler: NotificationScheduling
-  
+
   init(
     snapshotWriter: SnapshotWriting,
-    notificationScheduler: NotificationScheduling
+    notificationScheduler: NotificationScheduling,
   ) {
     self.snapshotWriter = snapshotWriter
     self.notificationScheduler = notificationScheduler
@@ -55,7 +55,7 @@ final class EffectRunner: EffectRunning {
 
   private func perform(_ effect: TimerEffect) async {
     switch effect {
-    case .persistSnapshot(let state):
+    case let .persistSnapshot(state):
       Logger.effects.debug("The 'persistSnapshot' effect was triggered")
       await snapshotWriter.write(state)
 
@@ -66,7 +66,7 @@ final class EffectRunner: EffectRunning {
       // TODO: Гейтить эффект
       Logger.effects.debug("addCalendarEvent — TODO: гейт по настройке")
 
-    case .rescheduleNotifications(let boundaries):
+    case let .rescheduleNotifications(boundaries):
       Logger.effects.debug("The 'rescheduleNotifications' effect was triggered")
       await notificationScheduler.reschedule(to: boundaries)
 

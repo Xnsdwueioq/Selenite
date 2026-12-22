@@ -12,30 +12,30 @@ public struct TimerState: Codable, Sendable, Equatable {
   public var cycleID: UUID?
   public var workedIntervals: [DateInterval] = []
   public var currentIntervalStart: Date?
-  
+
   public init(
     config: TimerConfig,
   ) {
     self.config = config
   }
-  
+
   public var phaseDuration: TimeInterval? {
-    return config.duration(of: phase)
+    config.duration(of: phase)
   }
-  
+
   public var isPaused: Bool {
     switch phase {
     case .work, .shortBreak, .longBreak:
-      return currentIntervalStart == nil
+      currentIntervalStart == nil
     default:
-      return false
+      false
     }
   }
-  
+
   public var isRunning: Bool {
     currentBoundaryDate != nil
   }
-  
+
   /// Суммарная длительность уже закрытых кусков текущей `Phase`
   private var workedTotal: TimeInterval {
     workedIntervals.reduce(0) { $0 + $1.duration }

@@ -5,8 +5,8 @@
 //  Created by Eyhciurmrn Zmpodackrl on 7/27/26.
 //
 
-import Foundation
 import FocusCore
+import Foundation
 import OSLog
 
 struct SharedSnapshotStore: SnapshotWriting, SnapshotReading {
@@ -15,13 +15,13 @@ struct SharedSnapshotStore: SnapshotWriting, SnapshotReading {
       .containerURL(forSecurityApplicationGroupIdentifier: AppIdentifiers.appGroup)?
       .appendingPathComponent("snapshot.json")
   }
-  
+
   func write(_ state: TimerState) async {
     guard let snapshotURL else {
       Logger.sharedSnapshotStore.error("Unable to write snapshot. The snapshotURL could not be found")
       return
     }
-    
+
     do {
       let data = try JSONEncoder().encode(state)
       try data.write(to: snapshotURL, options: .atomic)
@@ -29,7 +29,7 @@ struct SharedSnapshotStore: SnapshotWriting, SnapshotReading {
       Logger.sharedSnapshotStore.error("Unable to write snapshot: \(error.localizedDescription)")
     }
   }
-  
+
   func read() -> TimerState? {
     guard let snapshotURL else {
       Logger.sharedSnapshotStore.error("Unable to read snapshot. The snapshotURL could not be found")
@@ -39,12 +39,13 @@ struct SharedSnapshotStore: SnapshotWriting, SnapshotReading {
       Logger.sharedSnapshotStore.debug("Unable to read snapshot. The data in the snapshotURL could not be found.")
       return nil
     }
-    
+
     do {
-      let timerState = try JSONDecoder().decode(TimerState.self, from: data)
-      return timerState
+      return try JSONDecoder().decode(TimerState.self, from: data)
     } catch {
-      Logger.sharedSnapshotStore.error("Unable to read snapshot. Decoding failed (The model may have changed): \(error.localizedDescription).")
+      Logger.sharedSnapshotStore.error(
+        "Unable to read snapshot. Decoding failed (The model may have changed): \(error.localizedDescription).",
+      )
     }
     return nil
   }

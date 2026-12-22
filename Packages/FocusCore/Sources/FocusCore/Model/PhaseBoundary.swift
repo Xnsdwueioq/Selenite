@@ -10,13 +10,13 @@ public struct PhaseBoundary: Sendable, Equatable {
   public var nextPhase: Phase
   public var nextPhaseDuration: TimeInterval?
   public var nextPhaseStartsAutomatically: Bool
-  
+
   public init(
     endingPhase: Phase,
     completionAt: Date,
     nextPhase: Phase,
     nextPhaseDuration: TimeInterval?,
-    nextPhaseStartsAutomatically: Bool
+    nextPhaseStartsAutomatically: Bool,
   ) {
     self.endingPhase = endingPhase
     self.completionAt = completionAt

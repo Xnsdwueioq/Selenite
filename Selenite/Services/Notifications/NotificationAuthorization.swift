@@ -5,8 +5,8 @@
 //  Created by Eyhciurmrn Zmpodackrl on 7/28/26.
 //
 
-import UserNotifications
 import OSLog
+import UserNotifications
 
 nonisolated enum NotificationAuthorizationStatus {
   case notDetermined, authorized, denied
@@ -46,7 +46,7 @@ nonisolated enum NotificationAuthorization {
   }
 
   static func current() async -> NotificationStatus {
-    status(for: await settings())
+    await status(for: settings())
   }
 
   static func status(for settings: NotificationSettingsSnapshot) -> NotificationStatus {
@@ -69,7 +69,7 @@ nonisolated enum NotificationAuthorization {
     if settings.soundSetting == .disabled { issues.insert(.soundDisabled) }
     if settings.lockScreenSetting == .disabled { issues.insert(.lockScreenDisabled) }
     if settings.notificationCenterSetting == .disabled { issues.insert(.notificationCenterDisabled) }
-    
+
     return issues
   }
 
@@ -82,7 +82,7 @@ nonisolated enum NotificationAuthorization {
       soundSetting: settings.soundSetting,
       lockScreenSetting: settings.lockScreenSetting,
       scheduledDeliverySetting: settings.scheduledDeliverySetting,
-      notificationCenterSetting: settings.notificationCenterSetting
+      notificationCenterSetting: settings.notificationCenterSetting,
     )
   }
 }

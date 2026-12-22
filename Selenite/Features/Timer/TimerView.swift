@@ -5,20 +5,20 @@
 //  Created by Eyhciurmrn Zmpodackrl on 7/25/26.
 //
 
-import SwiftUI
 import FocusCore
+import SwiftUI
 
 struct TimerView: View {
   @Environment(TimerEngine.self) private var timerEngine
   @Environment(\.appFlags) private var appFlags
   @Environment(NotificationStatusStore.self) private var notificationStatusStore
-  
+
   @State private var isNotificationsExplaining = false
-  
+
   private var state: TimerState {
     timerEngine.state
   }
-  
+
   var body: some View {
     VStack {
       NotificationStatusWarningView(status: notificationStatusStore.status)
@@ -34,7 +34,7 @@ struct TimerView: View {
       }
     }
     .sheet(
-      isPresented: $isNotificationsExplaining
+      isPresented: $isNotificationsExplaining,
     ) {
       NotificationExplainingView(
         notNow: {
@@ -45,13 +45,12 @@ struct TimerView: View {
           Task {
             await notificationStatusStore.requestAuthorization()
           }
-        }
+        },
       )
       .presentationDetents([.medium])
     }
   }
 
-  @ViewBuilder
   private var controls: some View {
     HStack {
       switch state.phase {
@@ -65,21 +64,21 @@ struct TimerView: View {
       }
     }
   }
-  
+
   @ViewBuilder
   private var timeDisplay: some View {
     switch TimerDisplay.reading(for: state) {
-    case .counting(let boundary):
+    case let .counting(boundary):
       TimelineView(.periodic(from: .now, by: 1)) { context in
         clock(max(0, boundary.timeIntervalSince(context.date)))
       }
-    case .frozen(let remaining), .upcoming(let remaining):
+    case let .frozen(remaining), let .upcoming(remaining):
       clock(remaining)
     case .done:
       clock(0)
     }
   }
-  
+
   private var toggleButton: some View {
     Button {
       Task {
@@ -91,7 +90,7 @@ struct TimerView: View {
     }
     .disabled(state.phase == .finished)
   }
-  
+
   private var skipForwardButton: some View {
     Button {
       Task { await timerEngine.send(.skipForward(saveCurrent: true)) } // TODO: Insert Action
@@ -99,7 +98,7 @@ struct TimerView: View {
       Image(systemName: "chevron.right")
     }
   }
-  
+
   private var skipBackwardButton: some View {
     Button {
       Task { await timerEngine.send(.skipBackward(saveCurrent: true)) } // TODO: Insert Action
@@ -107,7 +106,7 @@ struct TimerView: View {
       Image(systemName: "chevron.left")
     }
   }
-  
+
   private var restartCycleButton: some View {
     Button {
       Task { await timerEngine.send(.restartCycle(saveCurrent: true)) } // TODO: Insert Action
@@ -115,18 +114,19 @@ struct TimerView: View {
       Image(systemName: "arrow.counterclockwise")
     }
   }
-  
+
   private func clock(_ remaining: TimeInterval) -> Text {
     Text(
       Duration.seconds(remaining.rounded(.down)),
-      format: .time(pattern: .minuteSecond(padMinuteToLength: 2))
+      format: .time(pattern: .minuteSecond(padMinuteToLength: 2)),
     )
   }
-  
+
   private func offerNotificationsIfNeeded() async {
     let notificationStatus = await NotificationAuthorization.current()
-    if !appFlags.didExplainNotifications
-        && notificationStatus.authorization == .notDetermined {
+    if !appFlags.didExplainNotifications,
+       notificationStatus.authorization == .notDetermined
+    {
       appFlags.didExplainNotifications = true
       isNotificationsExplaining = true
     }
@@ -137,12 +137,12 @@ struct TimerView: View {
   let timerEngine = TimerEngine(
     effectRunner: EffectRunner(
       snapshotWriter: SharedSnapshotStore(),
-      notificationScheduler: LocalNotificationScheduler(now: { Date() })
+      notificationScheduler: LocalNotificationScheduler(now: { Date() }),
     ),
     snapshotReader: SharedSnapshotStore(),
     timerConfig: { TimerConfig.default },
     now: { Date() },
-    makeID: { UUID() }
+    makeID: { UUID() },
   )
   TimerView()
     .environment(timerEngine)

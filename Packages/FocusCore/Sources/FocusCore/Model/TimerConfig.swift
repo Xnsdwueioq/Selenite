@@ -12,7 +12,7 @@ public struct TimerConfig: Codable, Sendable, Equatable {
   public var longBreaksEnabled: Bool
   public var longBreakDuration: TimeInterval
   public var autoAdvance: Bool = false
-  
+
   public init(
     sessionCount: Int,
     sessionDuration: TimeInterval,
@@ -20,7 +20,7 @@ public struct TimerConfig: Codable, Sendable, Equatable {
     shortBreakDuration: TimeInterval,
     longBreaksEnabled: Bool,
     longBreakDuration: TimeInterval,
-    autoAdvance: Bool = false
+    autoAdvance: Bool = false,
   ) {
     self.sessionCount = sessionCount
     self.sessionDuration = sessionDuration
@@ -35,10 +35,10 @@ public struct TimerConfig: Codable, Sendable, Equatable {
 extension TimerConfig {
   func duration(of phase: Phase) -> TimeInterval? {
     switch phase {
-    case .work:               return self.sessionDuration
-    case .shortBreak:         return self.shortBreakDuration
-    case .longBreak:          return self.longBreakDuration
-    case .idle, .finished, .awaiting:    return nil
+    case .work: sessionDuration
+    case .shortBreak: shortBreakDuration
+    case .longBreak: longBreakDuration
+    case .idle, .finished, .awaiting: nil
     }
   }
 }

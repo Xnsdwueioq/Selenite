@@ -5,13 +5,12 @@
 //  Created by Eyhciurmrn Zmpodackrl on 7/28/26.
 //
 
+@testable import Selenite
 import Testing
 import UserNotifications
-@testable import Selenite
 
 @Suite("Трактовка разрешений на уведомления")
 struct NotificationAuthorizationTests {
-
   struct Case: Sendable, CustomTestStringConvertible {
     let name: String
     let settings: NotificationSettingsSnapshot
@@ -26,7 +25,7 @@ struct NotificationAuthorizationTests {
     sound: UNNotificationSetting = .enabled,
     lockScreen: UNNotificationSetting = .enabled,
     notificationCenter: UNNotificationSetting = .enabled,
-    scheduledDelivery: UNNotificationSetting = .disabled
+    scheduledDelivery: UNNotificationSetting = .disabled,
   ) -> NotificationSettingsSnapshot {
     NotificationSettingsSnapshot(
       authorizationStatus: authorizationStatus,
@@ -34,7 +33,7 @@ struct NotificationAuthorizationTests {
       soundSetting: sound,
       lockScreenSetting: lockScreen,
       scheduledDeliverySetting: scheduledDelivery,
-      notificationCenterSetting: notificationCenter
+      notificationCenterSetting: notificationCenter,
     )
   }
 
@@ -42,47 +41,47 @@ struct NotificationAuthorizationTests {
     Case(
       name: "не спрашивали",
       settings: settings(.notDetermined),
-      expected: NotificationStatus(authorization: .notDetermined)
+      expected: NotificationStatus(authorization: .notDetermined),
     ),
     Case(
       name: "не спрашивали — проблемы доставки не считаем",
       settings: settings(.notDetermined, alert: .disabled, sound: .disabled),
-      expected: NotificationStatus(authorization: .notDetermined)
+      expected: NotificationStatus(authorization: .notDetermined),
     ),
     Case(
       name: "отказано — проблемы доставки не считаем",
       settings: settings(.denied, alert: .disabled, sound: .disabled),
-      expected: NotificationStatus(authorization: .denied)
+      expected: NotificationStatus(authorization: .denied),
     ),
     Case(
       name: "разрешено, всё включено",
       settings: settings(.authorized),
-      expected: NotificationStatus(authorization: .authorized)
+      expected: NotificationStatus(authorization: .authorized),
     ),
     Case(
       name: "звук выключен пользователем",
       settings: settings(.authorized, sound: .disabled),
-      expected: NotificationStatus(authorization: .authorized, issues: [.soundDisabled])
+      expected: NotificationStatus(authorization: .authorized, issues: [.soundDisabled]),
     ),
     Case(
       name: "баннеры выключены",
       settings: settings(.authorized, alert: .disabled),
-      expected: NotificationStatus(authorization: .authorized, issues: [.alertsDisabled])
+      expected: NotificationStatus(authorization: .authorized, issues: [.alertsDisabled]),
     ),
     Case(
       name: "экран блокировки выключен",
       settings: settings(.authorized, lockScreen: .disabled),
-      expected: NotificationStatus(authorization: .authorized, issues: [.lockScreenDisabled])
+      expected: NotificationStatus(authorization: .authorized, issues: [.lockScreenDisabled]),
     ),
     Case(
       name: "центр уведомлений выключен",
       settings: settings(.authorized, notificationCenter: .disabled),
-      expected: NotificationStatus(authorization: .authorized, issues: [.notificationCenterDisabled])
+      expected: NotificationStatus(authorization: .authorized, issues: [.notificationCenterDisabled]),
     ),
     Case(
       name: "сводка по расписанию включена",
       settings: settings(.authorized, scheduledDelivery: .enabled),
-      expected: NotificationStatus(authorization: .authorized, issues: [.scheduledDelivery])
+      expected: NotificationStatus(authorization: .authorized, issues: [.scheduledDelivery]),
     ),
     Case(
       name: "сломано всё сразу",
@@ -92,12 +91,12 @@ struct NotificationAuthorizationTests {
         sound: .disabled,
         lockScreen: .disabled,
         notificationCenter: .disabled,
-        scheduledDelivery: .enabled
+        scheduledDelivery: .enabled,
       ),
       expected: NotificationStatus(
         authorization: .authorized,
-        issues: Set(NotificationDeliveryIssue.allCases)
-      )
+        issues: Set(NotificationDeliveryIssue.allCases),
+      ),
     ),
     Case(
       name: "notSupported проблемой не считается",
@@ -106,19 +105,19 @@ struct NotificationAuthorizationTests {
         alert: .notSupported,
         sound: .notSupported,
         lockScreen: .notSupported,
-        notificationCenter: .notSupported
+        notificationCenter: .notSupported,
       ),
-      expected: NotificationStatus(authorization: .authorized)
+      expected: NotificationStatus(authorization: .authorized),
     ),
     Case(
       name: "временное разрешение",
       settings: settings(.provisional, sound: .disabled),
-      expected: NotificationStatus(authorization: .authorized, issues: [.soundDisabled])
+      expected: NotificationStatus(authorization: .authorized, issues: [.soundDisabled]),
     ),
     Case(
       name: "эфемерное разрешение",
       settings: settings(.ephemeral),
-      expected: NotificationStatus(authorization: .authorized)
+      expected: NotificationStatus(authorization: .authorized),
     ),
   ]
 

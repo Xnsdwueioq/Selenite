@@ -6,7 +6,6 @@ import Foundation
 
 /// План будущих границ фаз — для перепланирования локальных уведомлений.
 enum Schedule {
-
   /// Границы фаз, которые наступят после `now`, начиная с ближайшей.
   ///
   /// - Ручной режим (`autoAdvance == false`): ровно одна ближайшая граница —
@@ -27,8 +26,8 @@ enum Schedule {
         completionAt: firstBoundary,
         nextPhase: nextPhase,
         nextPhaseDuration: config.duration(of: nextPhase),
-        nextPhaseStartsAutomatically: config.autoAdvance
-      )
+        nextPhaseStartsAutomatically: config.autoAdvance,
+      ),
     )
 
     // Дальше цепочку можно продолжать, только если фазы стартуют сами.
@@ -36,7 +35,7 @@ enum Schedule {
 
     while let last = boundaries.last, last.nextPhase != .finished {
       guard let duration = config.duration(of: last.nextPhase) else { break }
-      
+
       nextPhase = PhaseSequence.next(after: last.nextPhase, config: config)
       boundaries.append(
         PhaseBoundary(
@@ -44,8 +43,8 @@ enum Schedule {
           completionAt: last.completionAt + duration,
           nextPhase: nextPhase,
           nextPhaseDuration: config.duration(of: nextPhase),
-          nextPhaseStartsAutomatically: config.autoAdvance
-        )
+          nextPhaseStartsAutomatically: config.autoAdvance,
+        ),
       )
     }
 

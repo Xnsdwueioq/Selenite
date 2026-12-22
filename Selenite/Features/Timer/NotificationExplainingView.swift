@@ -10,20 +10,22 @@ import SwiftUI
 struct NotificationExplainingView: View {
   let notNow: () -> Void
   let submit: () -> Void
-  
+
   var body: some View {
     VStack {
       ContentUnavailableView(
         "Доступ к уведомлениям",
         systemImage: "bell",
-        description: Text("Разрешите доступ к уведомлениям со звуком, для того чтобы получать оповещения о состоянии таймера")
+        description: Text(
+          "Разрешите доступ к уведомлениям со звуком, для того чтобы получать оповещения о состоянии таймера",
+        ),
       )
       HStack {
         buttons
       }
     }
   }
-  
+
   @ViewBuilder
   private var buttons: some View {
     if #available(iOS 26.0, *) {
@@ -49,5 +51,5 @@ struct NotificationExplainingView: View {
 }
 
 #Preview {
-  NotificationExplainingView(notNow: { }, submit: { })
+  NotificationExplainingView(notNow: {}, submit: {})
 }

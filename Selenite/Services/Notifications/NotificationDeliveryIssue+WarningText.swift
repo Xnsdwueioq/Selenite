@@ -11,58 +11,58 @@ nonisolated extension NotificationDeliveryIssue {
   var warningText: String {
     switch self {
     case .alertsDisabled:
-      return String(
+      String(
         localized: "notification.warning.alertsDisabled",
-        defaultValue: "Уведомления придут, но не будут показываться баннером"
+        defaultValue: "Уведомления придут, но не будут показываться баннером",
       )
     case .lockScreenDisabled:
-      return String(
+      String(
         localized: "notification.warning.lockScreenDisabled",
-        defaultValue: "Уведомления не появятся на заблокированном экране"
+        defaultValue: "Уведомления не появятся на заблокированном экране",
       )
     case .scheduledDelivery:
-      return String(
+      String(
         localized: "notification.warning.scheduledDelivery",
-        defaultValue: "Уведомления придут не сразу, а сводкой по расписанию"
+        defaultValue: "Уведомления придут не сразу, а сводкой по расписанию",
       )
     case .soundDisabled:
-      return String(
+      String(
         localized: "notification.warning.soundDisabled",
-        defaultValue: "Уведомления придут, но без звука"
+        defaultValue: "Уведомления придут, но без звука",
       )
     case .notificationCenterDisabled:
-      return String(
+      String(
         localized: "notification.warning.notificationCenterDisabled",
-        defaultValue: "Уведомления не появятся в центре уведомлений"
+        defaultValue: "Уведомления не появятся в центре уведомлений",
       )
     }
   }
-  
+
   static var noChannelsWarningText: String {
-    return String(
+    String(
       localized: "notification.warning.noChannels",
-      defaultValue: "Уведомления не появятся на экране, звук тоже выключен"
+      defaultValue: "Уведомления не появятся на экране, звук тоже выключен",
     )
   }
 
   static var soundOnlyWarningText: String {
-    return String(
+    String(
       localized: "notification.warning.soundOnly",
-      defaultValue: "Уведомления не появятся на экране, останется только звук"
+      defaultValue: "Уведомления не появятся на экране, останется только звук",
     )
   }
 
   static var notificationCenterOnlyWarningText: String {
-    return String(
+    String(
       localized: "notification.warning.notificationCenterOnly",
-      defaultValue: "Уведомления придут только в центр уведомлений"
+      defaultValue: "Уведомления придут только в центр уведомлений",
     )
   }
 
   static func warningText(for issues: Set<Self>) -> String? {
     // ScheduledDelivery
     if issues.contains(.scheduledDelivery) {
-      return Self.scheduledDelivery.warningText
+      return scheduledDelivery.warningText
     }
 
     // NoChannels

@@ -5,11 +5,10 @@
 //  Created by Eyhciurmrn Zmpodackrl on 7/28/26.
 //
 
-import Foundation
 import FocusCore
+import Foundation
 
 nonisolated enum NotificationContentBuilder {
-
   static func content(for boundary: PhaseBoundary) -> (title: String, body: String) {
     (title(for: boundary), body(for: boundary))
   }
@@ -33,7 +32,10 @@ nonisolated enum NotificationContentBuilder {
 
   private static func body(for boundary: PhaseBoundary) -> String {
     guard boundary.nextPhase != .finished else {
-      return String(localized: "notification.body.cycleFinished", defaultValue: "Все сессии пройдены. Вернитесь в приложение для старта нового цикла")
+      return String(
+        localized: "notification.body.cycleFinished",
+        defaultValue: "Все сессии пройдены. Вернитесь в приложение для старта нового цикла",
+      )
     }
 
     var detail = boundary.nextPhase.displayName

@@ -5,12 +5,11 @@
 //  Created by Eyhciurmrn Zmpodackrl on 7/29/26.
 //
 
-import Testing
 @testable import Selenite
+import Testing
 
 @Suite("Приоритет проблем доставки")
 struct NotificationDeliveryIssuePriorityTests {
-
   struct Case: Sendable, CustomTestStringConvertible {
     let name: String
     let issues: Set<NotificationDeliveryIssue>
@@ -30,78 +29,78 @@ struct NotificationDeliveryIssuePriorityTests {
     Case(
       name: "сводка важнее выключенных баннеров",
       issues: [.alertsDisabled, .scheduledDelivery],
-      expected: .scheduledDelivery
+      expected: .scheduledDelivery,
     ),
     Case(
       name: "сводка важнее выключенного звука",
       issues: [.scheduledDelivery, .soundDisabled],
-      expected: .scheduledDelivery
+      expected: .scheduledDelivery,
     ),
     Case(
       name: "сводка важнее выключенного локскрина",
       issues: [.lockScreenDisabled, .scheduledDelivery],
-      expected: .scheduledDelivery
+      expected: .scheduledDelivery,
     ),
     Case(
       name: "звук важнее баннеров",
       issues: [.alertsDisabled, .soundDisabled],
-      expected: .soundDisabled
+      expected: .soundDisabled,
     ),
     Case(
       name: "баннеры важнее локскрина",
       issues: [.alertsDisabled, .lockScreenDisabled],
-      expected: .alertsDisabled
+      expected: .alertsDisabled,
     ),
     Case(
       name: "звук важнее локскрина",
       issues: [.soundDisabled, .lockScreenDisabled],
-      expected: .soundDisabled
+      expected: .soundDisabled,
     ),
     Case(
       name: "локскрин важнее центра уведомлений",
       issues: [.lockScreenDisabled, .notificationCenterDisabled],
-      expected: .lockScreenDisabled
+      expected: .lockScreenDisabled,
     ),
     Case(
       name: "тройка со сводкой",
       issues: [.alertsDisabled, .lockScreenDisabled, .scheduledDelivery],
-      expected: .scheduledDelivery
+      expected: .scheduledDelivery,
     ),
     Case(
       name: "тройка без сводки",
       issues: [.alertsDisabled, .soundDisabled, .lockScreenDisabled],
-      expected: .soundDisabled
+      expected: .soundDisabled,
     ),
     Case(
       name: "сломано всё сразу",
       issues: Set(NotificationDeliveryIssue.allCases),
-      expected: .scheduledDelivery
+      expected: .scheduledDelivery,
     ),
   ]
 
-  @Test("список приоритетов покрывает каждый случай ровно один раз")
-  func severityOrderIsComplete() {
+  @Test
+  func `список приоритетов покрывает каждый случай ровно один раз`() {
     #expect(Set(NotificationDeliveryIssue.bySeverity) == Set(NotificationDeliveryIssue.allCases))
     #expect(NotificationDeliveryIssue.bySeverity.count == NotificationDeliveryIssue.allCases.count)
   }
 
-  @Test("без проблем показывать нечего")
-  func noIssues() {
+  @Test
+  func `без проблем показывать нечего`() {
     #expect(NotificationDeliveryIssue.mostSevere(in: []) == nil)
   }
 
-  @Test("единственная проблема возвращается как есть", arguments: NotificationDeliveryIssue.allCases)
-  func singleIssue(_ issue: NotificationDeliveryIssue) {
+  @Test(arguments: NotificationDeliveryIssue.allCases)
+  func `единственная проблема возвращается как есть`(_ issue: NotificationDeliveryIssue) {
     #expect(NotificationDeliveryIssue.mostSevere(in: [issue]) == issue)
   }
 
   @Test(arguments: cases)
-  func mostSevere(_ testCase: Case) {
+  func `most severe`(_ testCase: Case) {
     #expect(NotificationDeliveryIssue.mostSevere(in: testCase.issues) == testCase.expected)
   }
 
-  @Test("для любого непустого набора результат принадлежит набору", arguments: allNonEmptySubsets)
-  func resultBelongsToInput(_ issues: Set<NotificationDeliveryIssue>) throws {
+  @Test(arguments: allNonEmptySubsets)
+  func `для любого непустого набора результат принадлежит набору`(_ issues: Set<NotificationDeliveryIssue>) throws {
     let mostSevere = try #require(NotificationDeliveryIssue.mostSevere(in: issues))
     #expect(issues.contains(mostSevere))
   }

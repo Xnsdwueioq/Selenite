@@ -15,6 +15,6 @@ extension TimerConfig {
     shortBreakDuration: 5,
     longBreaksEnabled: true,
     longBreakDuration: 30,
-    autoAdvance: false
+    autoAdvance: false,
   )
 }

@@ -9,7 +9,7 @@ let package = Package(
   products: [
     .library(
       name: "FocusCore",
-      targets: ["FocusCore"]
+      targets: ["FocusCore"],
     ),
   ],
   targets: [
@@ -27,5 +27,5 @@ let package = Package(
       ],
     ),
   ],
-  swiftLanguageModes: [.v6]
+  swiftLanguageModes: [.v6],
 )
