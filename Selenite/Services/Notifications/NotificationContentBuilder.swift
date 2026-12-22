@@ -14,7 +14,7 @@ nonisolated enum NotificationContentBuilder {
   }
 
   private static func title(for boundary: PhaseBoundary) -> String {
-    guard boundary.nextPhase != .finished else {
+    guard boundary.nextPhase != nil else {
       return String(localized: "notification.title.cycleFinished", defaultValue: "Цикл завершён")
     }
 
@@ -25,28 +25,18 @@ nonisolated enum NotificationContentBuilder {
       return String(localized: "notification.title.shortBreakFinished", defaultValue: "Перерыв завершён")
     case .longBreak:
       return String(localized: "notification.title.longBreakFinished", defaultValue: "Длинный перерыв завершён")
-    case .idle, .awaiting, .finished:
-      return String(localized: "notification.title.phaseFinished", defaultValue: "Фаза завершена")
     }
   }
 
   private static func body(for boundary: PhaseBoundary) -> String {
-    guard boundary.nextPhase != .finished else {
+    guard let nextPhase = boundary.nextPhase else {
       return String(
         localized: "notification.body.cycleFinished",
         defaultValue: "Все сессии пройдены. Вернитесь в приложение для старта нового цикла",
       )
     }
 
-    var detail = boundary.nextPhase.displayName
-    if let duration = boundary.nextPhaseDuration {
-      let length = Duration.seconds(duration)
-        .formatted(.units(allowed: [.hours, .minutes], width: .wide))
-      detail += ", \(length)"
-    }
-
-    return boundary.nextPhaseStartsAutomatically
-      ? String(localized: "notification.body.autoNext", defaultValue: "Начинается: \(detail)")
-      : String(localized: "notification.body.manualNext", defaultValue: "Далее: \(detail)")
+    let detail = nextPhase.displayName
+    return String(localized: "notification.body.manualNext", defaultValue: "Далее: \(detail)")
   }
 }

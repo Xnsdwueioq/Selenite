@@ -10,7 +10,6 @@ import OSLog
 import UserNotifications
 
 nonisolated struct LocalNotificationScheduler: NotificationScheduling {
-  private static let notificationQuota = 40
   private static let boundaryNotificationPrefix = "boundary."
   private let notificationCenter = UNUserNotificationCenter.current()
   private let now: () -> Date
@@ -39,12 +38,8 @@ nonisolated struct LocalNotificationScheduler: NotificationScheduling {
   }
 
   func requests(for boundaries: [PhaseBoundary]) -> [UNNotificationRequest] {
-    var requests: [UNNotificationRequest] = []
-    for boundary in boundaries.prefix(Self.notificationQuota) {
-      guard let request = buildNotificationRequest(with: boundary) else { continue }
-      requests.append(request)
-    }
-    return requests
+    guard let boundary = boundaries.first, let request = buildNotificationRequest(with: boundary) else { return [] }
+    return [request]
   }
 
   func ownIdentifiers(from pending: [UNNotificationRequest]) -> [String] {
@@ -58,13 +53,20 @@ nonisolated struct LocalNotificationScheduler: NotificationScheduling {
 
   private func buildNotificationRequest(with boundary: PhaseBoundary) -> UNNotificationRequest? {
     let distanceToBoundary = boundary.completionAt.timeIntervalSince(now())
-    guard distanceToBoundary > 0 else {
+    guard distanceToBoundary.isFinite, distanceToBoundary > 0 else {
       Logger.notifications.warning("An attempt to create a notification for a past event")
       return nil
     }
 
-    // Identifier
-    let identifier = Self.boundaryNotificationPrefix + String(Int(boundary.completionAt.timeIntervalSince1970))
+    let phase: String
+    switch boundary.endingPhase {
+    case let .work(number): phase = "work.\(number)"
+    case let .shortBreak(afterNumber): phase = "shortBreak.\(afterNumber)"
+    case .longBreak: phase = "longBreak"
+    }
+    let timestamp = boundary.completionAt.timeIntervalSince1970 * 1000
+    guard let milliseconds = Int64(exactly: timestamp.rounded()) else { return nil }
+    let identifier = Self.boundaryNotificationPrefix + "\(boundary.cycleID.uuidString).\(phase).\(milliseconds)"
 
     // Content
     let content = UNMutableNotificationContent()
