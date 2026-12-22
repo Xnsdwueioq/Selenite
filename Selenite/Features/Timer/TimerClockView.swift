@@ -2,13 +2,13 @@ import FocusCore
 import SwiftUI
 
 struct TimerClockView: View {
-  let reading: ClockReading
+  let state: TimerState
 
   var body: some View {
-    switch reading {
-    case let .counting(until):
+    switch TimerDisplay.reading(for: state) {
+    case .counting:
       TimelineView(.periodic(from: .now, by: 0.2)) { context in
-        clock(seconds: until.timeIntervalSince(context.date))
+        clock(seconds: state.remaining(at: context.date))
       }
     case let .frozen(seconds), let .upcoming(seconds):
       clock(seconds: seconds)

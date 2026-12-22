@@ -4,7 +4,7 @@ import SwiftUI
 struct TimerMainView: View {
   @Environment(TimerEngine.self) private var engine
   @FocusState private var isTitleFocused: Bool
-  @State private var editedTitle: String?
+  @State private var titleInput: TitleInput?
   @State private var isSubmitting = false
   @State private var showsSettings = false
   @State private var commandMessage: LocalizedStringKey?
@@ -24,6 +24,7 @@ struct TimerMainView: View {
         .frame(maxWidth: 440)
         .padding(.horizontal, 24)
         .padding(.vertical, 24)
+        .padding(.bottom, min(geometry.size.height * 0.12, 104))
         .frame(maxWidth: .infinity, minHeight: geometry.size.height)
       }
       .scrollDismissesKeyboard(.interactively)
@@ -57,7 +58,7 @@ struct TimerMainView: View {
     VStack(spacing: 26) {
       VStack(spacing: 6) {
         sessionTitle(snapshot)
-        TimerClockView(reading: TimerDisplay.reading(for: snapshot.state))
+        TimerClockView(state: snapshot.state)
         cycleProgress(snapshot.state)
       }
       actions(snapshot)
@@ -75,10 +76,14 @@ struct TimerMainView: View {
         .font(.title2)
     case .work, nil:
       VStack(spacing: 8) {
-        TextField("Название занятия", text: Binding(
-          get: { editedTitle ?? snapshot.state.draft.title ?? "" },
-          set: { editedTitle = $0 },
-        ))
+        TextField(
+          "Название занятия",
+          text: Binding(
+            get: { titleInput?.text ?? snapshot.state.draft.title ?? "" },
+            set: { changeTitle($0, from: snapshot) },
+          ),
+          prompt: Text("Название занятия").foregroundStyle(.secondary),
+        )
         .font(.title2)
         .multilineTextAlignment(.center)
         .focused($isTitleFocused)
@@ -86,9 +91,6 @@ struct TimerMainView: View {
         .onSubmit {
           submit(.updateTitle, from: snapshot)
           isTitleFocused = false
-        }
-        .onChange(of: isTitleFocused) { _, focused in
-          if !focused { submit(.updateTitle, from: snapshot) }
         }
         .disabled(isSubmitting || engine.storageError != nil || engine.hasInvalidTime)
 
@@ -195,15 +197,36 @@ struct TimerMainView: View {
   private func titleEdit(for snapshot: TimerSnapshot) -> TimerTitleEdit? {
     if case .shortBreak = snapshot.state.cycle?.position.phase { return nil }
     if case .longBreak = snapshot.state.cycle?.position.phase { return nil }
-    guard let editedTitle else { return nil }
-    let title = SessionDraft(title: editedTitle).title
+    guard let titleInput else { return nil }
+    let title = SessionDraft(title: titleInput.text).title
     guard title != snapshot.state.draft.title else { return nil }
     return title.map(TimerTitleEdit.set) ?? .clear
   }
 
+  private func changeTitle(_ text: String, from snapshot: TimerSnapshot) {
+    if text == (snapshot.state.draft.title ?? "") {
+      titleInput = nil
+    } else if titleInput != nil {
+      titleInput?.text = text
+    } else {
+      titleInput = TitleInput(text: text, state: snapshot.state)
+    }
+  }
+
   private func submit(_ event: TimerEvent, from snapshot: TimerSnapshot) {
-    let edit = titleEdit(for: snapshot)
-    guard !disables(event), event != .updateTitle || edit != nil else { return }
+    guard !disables(event) else { return }
+    let proposed = titleEdit(for: snapshot)
+    let needsConfirmation = proposed != nil && titleInput?.matches(snapshot.state) == false
+    if needsConfirmation, event == .updateTitle, let titleInput {
+      self.titleInput = TitleInput(text: titleInput.text, state: snapshot.state)
+      commandMessage = "Название или фаза изменились. Проверьте текст и сохраните ещё раз."
+      return
+    }
+    let edit = needsConfirmation ? nil : proposed
+    if event == .updateTitle, edit == nil {
+      titleInput = nil
+      return
+    }
     isSubmitting = true
     isTitleFocused = false
     commandMessage = nil
@@ -212,7 +235,7 @@ struct TimerMainView: View {
       defer { isSubmitting = false }
       switch await engine.send(command) {
       case .accepted:
-        if edit != nil || event == .endCycle { editedTitle = nil }
+        if edit != nil || event == .endCycle { titleInput = nil }
       case .stale, .unavailable:
         commandMessage = "Таймер обновился. Повторите действие."
       case .storageFailure:
@@ -232,13 +255,31 @@ struct TimerMainView: View {
       let result = await engine.retry()
       if result == .reconciled, let state = engine.snapshot?.state {
         let retriedEndCycle = failedEndCycle && state.cycle == nil && state.draft.title == nil
-        if retriedEndCycle || editedTitle.map({ SessionDraft(title: $0).title == state.draft.title }) == true {
-          editedTitle = nil
+        if retriedEndCycle || titleInput.map({ SessionDraft(title: $0.text) == state.draft }) == true {
+          titleInput = nil
         }
       }
       if result != .storageFailure {
         failedEndCycle = false
       }
     }
+  }
+}
+
+struct TitleInput {
+  var text: String
+  private let confirmedDraft: SessionDraft
+  private let cycleID: UUID?
+  private let phase: Phase?
+
+  init(text: String, state: TimerState) {
+    self.text = text
+    confirmedDraft = state.draft
+    cycleID = state.cycle?.id
+    phase = state.cycle?.position.phase
+  }
+
+  func matches(_ state: TimerState) -> Bool {
+    confirmedDraft == state.draft && cycleID == state.cycle?.id && phase == state.cycle?.position.phase
   }
 }
