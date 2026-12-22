@@ -34,6 +34,36 @@ struct TimerEngineTests {
   }
 
   @Test
+  func `startup waits for catch-up commit before exposing a restored snapshot`() async throws {
+    let store = TimerStoreStub()
+    let scheduler = NotificationSchedulerStub()
+    let initial = TimerState(defaults: .default, autoAdvance: true)
+    _ = try await store.load(initialState: initial)
+    let attempt = try Attempt(phase: .work(number: 1), startedAt: date)
+    let cycle = try Cycle(
+      id: UUID(), plan: initial.defaults, position: .running(attempt, intervalStartedAt: date),
+    )
+    let saved = TimerState(defaults: initial.defaults, autoAdvance: true, cycle: cycle)
+    _ = try await store.commitTimer(expectedRevision: 0, nextState: saved, sessions: [])
+    let gate = await store.holdNextCommit()
+    let engine = makeEngine(store: store, scheduler: scheduler, now: { date + 10 })
+    engine.setActive(true)
+
+    let startup = Task { await engine.reconcile() }
+    await gate.waitUntilEntered()
+
+    #expect(engine.snapshot == nil)
+    #expect(scheduler.startedPlans.isEmpty)
+    await gate.release()
+
+    #expect(await startup.value == .reconciled)
+    #expect(engine.snapshot?.revision == 2)
+    #expect(engine.snapshot?.state.cycle?.position == .ready(.shortBreak(afterNumber: 1)))
+    #expect(engine.historyRevision == 1)
+    #expect(await store.attempts.last?.sessions.first?.endedAt == date + 6)
+  }
+
+  @Test
   func `failed finish keeps confirmed snapshot and retries the same session`() async throws {
     let store = TimerStoreStub()
     let scheduler = NotificationSchedulerStub()
