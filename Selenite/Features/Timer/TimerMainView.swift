@@ -4,6 +4,7 @@ import SwiftUI
 struct TimerMainView: View {
   @Environment(TimerEngine.self) private var engine
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @ScaledMetric(relativeTo: .title2) private var titleLineHeight: CGFloat = 32
   @FocusState private var isTitleFocused: Bool
   @State private var titleInput: TitleInput?
   @State private var isSubmitting = false
@@ -92,9 +93,11 @@ struct TimerMainView: View {
     case .shortBreak:
       Text("Перерыв")
         .font(.title2)
+        .frame(minHeight: titleLineHeight)
     case .longBreak:
       Text("Длинный перерыв")
         .font(.title2)
+        .frame(minHeight: titleLineHeight)
     case .work, nil:
       VStack(spacing: 8) {
         TextField(
@@ -106,6 +109,7 @@ struct TimerMainView: View {
           prompt: Text(verbatim: SessionDraft.defaultTitle).foregroundStyle(.secondary),
         )
         .font(.title2)
+        .frame(minHeight: titleLineHeight)
         .multilineTextAlignment(.center)
         .focused($isTitleFocused)
         .submitLabel(.done)
