@@ -164,8 +164,43 @@ struct TimerEngineTests {
     #expect(scheduler.cancellations == previousCancellations + 1)
   }
 
+  @Test
+  func `timer commits and history edits publish a shared revision`() async throws {
+    let store = try LocalStore.open(inMemory: true, legacyURL: { nil }, makeID: { UUID() })
+    let scheduler = NotificationSchedulerStub()
+    var clock = date
+    let engine = try makeEngine(store: store, scheduler: scheduler, now: { clock })
+    #expect(await engine.reconcile() == .reconciled)
+    #expect(await engine.send(TimerCommand(
+      event: .start, expectedRevision: 0, titleEdit: .set("Физика"),
+    )) == .accepted)
+    clock += 2
+    #expect(await engine.send(TimerCommand(event: .finishEarly, expectedRevision: 1)) == .accepted)
+
+    let query = HistoryQuery(search: "", day: date, calendar: Calendar(identifier: .gregorian))
+    let page = try await engine.history(query)
+    let row = try #require(page.days.first?.rows.first)
+    let record = try #require(try await engine.sessionRecord(id: row.id))
+    #expect(engine.historyRevision == 1)
+    #expect(record.session.work.first?.duration == 2)
+    #expect(try await engine.recentTitles(matching: "", limit: 8).titles == ["Физика"])
+
+    let renamed = try await engine.renameSession(id: row.id, expectedVersion: record.version, title: "Оптика")
+    #expect(renamed == 2)
+    #expect(engine.historyRevision == 2)
+    #expect(engine.snapshot?.revision == 2)
+    #expect(try await engine.recentTitles(matching: "", limit: 8).titles == ["Оптика"])
+
+    let updated = try #require(try await engine.sessionRecord(id: row.id))
+    let deleted = try await engine.deleteSession(id: row.id, expectedVersion: updated.version)
+    #expect(deleted == 3)
+    #expect(engine.historyRevision == 3)
+    #expect(try await engine.history(query).days.isEmpty)
+    #expect(try await engine.recentTitles(matching: "", limit: 8).titles.isEmpty)
+  }
+
   private func makeEngine(
-    store: TimerStoreStub,
+    store: any TimerStoring,
     scheduler: NotificationSchedulerStub,
     now: @escaping () -> Date,
   ) throws -> TimerEngine {
@@ -205,6 +240,24 @@ private actor TimerStoreStub: TimerStoring {
     let initial = TimerReceipt(snapshot: snapshot, historyRevision: 0)
     receipt = initial
     return initial
+  }
+
+  func history(_ query: HistoryQuery) -> HistoryPage {
+    HistoryPage(days: [], revision: receipt?.historyRevision ?? 0, nextOffset: nil)
+  }
+
+  func sessionRecord(id: SessionID) -> SessionRecord? { nil }
+
+  func recentTitles(matching search: String, limit: Int) -> RecentTitles {
+    RecentTitles(titles: [], revision: receipt?.historyRevision ?? 0)
+  }
+
+  func renameSession(id: SessionID, expectedVersion: Int64, title: String?) throws -> Int64 {
+    throw HistoryStoreError.sessionMissing
+  }
+
+  func deleteSession(id: SessionID, expectedVersion: Int64) throws -> Int64 {
+    throw HistoryStoreError.sessionMissing
   }
 
   func holdNextCommit() -> SuspendedOperation {

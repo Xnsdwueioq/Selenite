@@ -5,6 +5,7 @@ final class EffectRunner {
   private let openStore: () async throws -> any TimerStoring
   private let notificationScheduler: any NotificationScheduling
   private var store: (any TimerStoring)?
+  private var opening: Task<any TimerStoring, any Error>?
   private var pendingPlan: [PhaseBoundary]?
   private var notificationTask: Task<Void, Never>?
 
@@ -45,9 +46,15 @@ final class EffectRunner {
     }
   }
 
-  private func storage() async throws -> any TimerStoring {
+  func storage() async throws -> any TimerStoring {
     if let store { return store }
-    let opened = try await openStore()
+    if let opening { return try await opening.value }
+
+    let task = Task { try await openStore() }
+    opening = task
+    defer { opening = nil }
+
+    let opened = try await task.value
     store = opened
     return opened
   }

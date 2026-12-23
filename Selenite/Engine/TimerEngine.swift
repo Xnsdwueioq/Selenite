@@ -91,6 +91,48 @@ final class TimerEngine {
     }
   }
 
+  func history(_ query: HistoryQuery) async throws -> HistoryPage {
+    let store = try await effectRunner.storage()
+    try Task.checkCancellation()
+    let page = try await store.history(query)
+    updateHistoryRevision(page.revision)
+    return page
+  }
+
+  func sessionRecord(id: SessionID) async throws -> SessionRecord? {
+    let store = try await effectRunner.storage()
+    try Task.checkCancellation()
+    return try await store.sessionRecord(id: id)
+  }
+
+  func recentTitles(matching search: String, limit: Int) async throws -> RecentTitles {
+    let store = try await effectRunner.storage()
+    try Task.checkCancellation()
+    let result = try await store.recentTitles(matching: search, limit: limit)
+    updateHistoryRevision(result.revision)
+    return result
+  }
+
+  @discardableResult
+  func renameSession(id: SessionID, expectedVersion: Int64, title: String?) async throws -> Int64 {
+    let revision = try await effectRunner.storage().renameSession(
+      id: id, expectedVersion: expectedVersion, title: title,
+    )
+    updateHistoryRevision(revision)
+    return revision
+  }
+
+  @discardableResult
+  func deleteSession(id: SessionID, expectedVersion: Int64) async throws -> Int64 {
+    let revision = try await effectRunner.storage().deleteSession(id: id, expectedVersion: expectedVersion)
+    updateHistoryRevision(revision)
+    return revision
+  }
+
+  private func updateHistoryRevision(_ revision: Int64) {
+    if revision > historyRevision { historyRevision = revision }
+  }
+
   private func enqueue(_ operation: @escaping @MainActor () async -> CommandResult) async -> CommandResult {
     let previous = queueTail
     let task = Task {
@@ -204,7 +246,7 @@ final class TimerEngine {
 
   private func publish(_ receipt: TimerReceipt) {
     snapshot = receipt.snapshot
-    historyRevision = max(historyRevision, receipt.historyRevision)
+    updateHistoryRevision(receipt.historyRevision)
     pendingWrite = nil
     storageError = nil
   }
