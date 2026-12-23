@@ -71,7 +71,7 @@ struct TimerMainView: View {
             get: { titleInput?.text ?? snapshot.state.draft.title ?? "" },
             set: { changeTitle($0, from: snapshot) },
           ),
-          prompt: Text("Selenite").foregroundStyle(.secondary),
+          prompt: Text(verbatim: SessionDraft.defaultTitle).foregroundStyle(.secondary),
         )
         .font(.title2)
         .multilineTextAlignment(.center)
@@ -97,10 +97,15 @@ struct TimerMainView: View {
     let progress = TimerProgress(state)
 
     return Group {
-      if progress.total <= 8 {
-        HStack(spacing: 5) {
-          ForEach(1 ... progress.total, id: \.self) { number in
-            progressSquare(completed: progress.isComplete(number), isActive: number == progress.active)
+      if progress.total <= TimerConfig.maximumSessionCount {
+        ViewThatFits(in: .horizontal) {
+          progressRow(1 ... progress.total, progress: progress)
+          VStack(spacing: 4) {
+            let split = (progress.total + 1) / 2
+            progressRow(1 ... split, progress: progress)
+            if split < progress.total {
+              progressRow((split + 1) ... progress.total, progress: progress)
+            }
           }
         }
       } else {
@@ -116,19 +121,16 @@ struct TimerMainView: View {
     )
   }
 
-  private func progressSquare(completed: Bool, isActive: Bool) -> some View {
-    let square = RoundedRectangle(cornerRadius: 5)
-    return square
-      .strokeBorder(Color.accentColor.opacity(0.42), lineWidth: 1.5)
-      .background(alignment: .leading) {
-        if completed || isActive {
-          Rectangle()
-            .fill(Color.accentColor)
-            .frame(width: completed ? 26 : 13)
-        }
+  private func progressRow(_ numbers: ClosedRange<Int>, progress: TimerProgress) -> some View {
+    HStack(spacing: 4) {
+      ForEach(numbers, id: \.self) { number in
+        let opacity = progress.isComplete(number) ? 1.0 : (number == progress.active ? 0.55 : 0.20)
+        RoundedRectangle(cornerRadius: 5)
+          .fill(Color.accentColor.opacity(opacity))
+          .frame(width: 24, height: 24)
       }
-      .frame(width: 26, height: 26)
-      .clipShape(square)
+    }
+    .fixedSize(horizontal: true, vertical: false)
   }
 
   private func actions(_ snapshot: TimerSnapshot) -> some View {
@@ -137,20 +139,30 @@ struct TimerMainView: View {
     return HStack(spacing: 10) {
       arrow(controls.previous, icon: "chevron.left", snapshot: snapshot)
 
-      Button {
-        submit(controls.primary.event, from: snapshot)
-      } label: {
-        Label(controls.primary.title, systemImage: controls.primary.icon)
-          .labelStyle(.iconOnly)
-          .font(.title3.weight(.semibold))
-          .foregroundStyle(.white)
-          .frame(width: 50, height: 50)
-          .background(disables(controls.primary.event) ? Color.secondary : Color.accentColor, in: .circle)
-      }
-      .buttonStyle(.plain)
-      .disabled(disables(controls.primary.event))
+      primaryButton(controls.primary, snapshot: snapshot)
 
       arrow(controls.next, icon: "chevron.right", snapshot: snapshot)
+    }
+  }
+
+  @ViewBuilder
+  private func primaryButton(_ action: TimerControls.Action, snapshot: TimerSnapshot) -> some View {
+    let button = Button {
+      submit(action.event, from: snapshot)
+    } label: {
+      Label(action.title, systemImage: action.icon)
+        .labelStyle(.iconOnly)
+        .font(.title3.weight(.semibold))
+        .frame(width: 44, height: 44)
+    }
+    .buttonBorderShape(.circle)
+    .tint(.accentColor)
+    .disabled(disables(action.event))
+
+    if #available(iOS 26, *) {
+      button.buttonStyle(.glassProminent)
+    } else {
+      button.buttonStyle(.borderedProminent)
     }
   }
 
@@ -235,7 +247,9 @@ struct TimerMainView: View {
       defer { isSubmitting = false }
       switch await engine.send(command) {
       case .accepted:
-        if edit != nil || event == .endCycle { titleInput = nil }
+        let startedWithBlankTitle = event == .start
+          && titleInput.map { SessionDraft(title: $0.text).title == nil } == true
+        if edit != nil || event == .endCycle || startedWithBlankTitle { titleInput = nil }
       case .stale, .unavailable:
         commandMessage = "Таймер обновился. Повторите действие."
       case .storageFailure:
@@ -255,9 +269,11 @@ struct TimerMainView: View {
       let result = await engine.retry()
       if result == .reconciled, let state = engine.snapshot?.state {
         let retriedEndCycle = failedEndCycle && state.cycle == nil && state.draft.title == nil
-        if retriedEndCycle || titleInput.map({ SessionDraft(title: $0.text) == state.draft }) == true {
-          titleInput = nil
-        }
+        let savedTitle = titleInput.map {
+          let draft = SessionDraft(title: $0.text)
+          return draft == state.draft || (draft.title == nil && state.draft.title == SessionDraft.defaultTitle)
+        } == true
+        if retriedEndCycle || savedTitle { titleInput = nil }
       }
       if result != .storageFailure {
         failedEndCycle = false

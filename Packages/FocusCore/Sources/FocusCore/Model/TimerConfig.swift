@@ -1,6 +1,8 @@
 import Foundation
 
 public struct TimerConfig: Codable, Sendable, Equatable {
+  public static let maximumSessionCount = 10
+
   public let sessionCount: Int
   public let shortBreaksEnabled: Bool
   public let longBreaksEnabled: Bool
@@ -67,6 +69,18 @@ public struct TimerConfig: Codable, Sendable, Equatable {
       shortBreakMilliseconds: values.decode(Int64.self, forKey: .shortBreakMilliseconds),
       longBreaksEnabled: values.decode(Bool.self, forKey: .longBreaksEnabled),
       longBreakMilliseconds: values.decode(Int64.self, forKey: .longBreakMilliseconds),
+    )
+  }
+
+  func limitedForNewCycle() throws -> TimerConfig {
+    guard sessionCount > Self.maximumSessionCount else { return self }
+    return try TimerConfig(
+      sessionCount: Self.maximumSessionCount,
+      sessionMilliseconds: sessionMilliseconds,
+      shortBreaksEnabled: shortBreaksEnabled,
+      shortBreakMilliseconds: shortBreakMilliseconds,
+      longBreaksEnabled: longBreaksEnabled,
+      longBreakMilliseconds: longBreakMilliseconds,
     )
   }
 

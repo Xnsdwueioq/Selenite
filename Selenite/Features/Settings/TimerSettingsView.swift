@@ -38,7 +38,7 @@ struct TimerSettingsView: View {
       SettingsSlider(
         label: "Сессий в цикле",
         value: Double(snapshot.state.defaults.sessionCount),
-        maximum: 1_000,
+        maximum: Double(TimerConfig.maximumSessionCount),
         seconds: false,
       ) { await change(\.sessionCount, to: Int($0)) }
     } header: {
@@ -228,10 +228,10 @@ private struct SettingsSlider: View {
       // A logarithmic scale keeps small test durations easy to select.
       Slider(
         value: Binding(
-          get: { log(min(maximum, max(1, draft ?? value))) },
-          set: { draft = min(maximum, max(1, exp($0).rounded())) },
+          get: { sliderPosition(min(maximum, max(1, draft ?? value))) },
+          set: { draft = min(maximum, max(1, (seconds ? exp($0) : $0).rounded())) },
         ),
-        in: 0 ... log(maximum),
+        in: sliderPosition(1) ... sliderPosition(maximum),
         onEditingChanged: editingChanged,
       ) {
         Text(label)
@@ -249,6 +249,10 @@ private struct SettingsSlider: View {
         }
       }
     }
+  }
+
+  private func sliderPosition(_ value: Double) -> Double {
+    seconds ? log(value) : value
   }
 
   private func editingChanged(_ isEditing: Bool) {

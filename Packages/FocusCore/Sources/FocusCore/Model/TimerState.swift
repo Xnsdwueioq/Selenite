@@ -1,11 +1,17 @@
 import Foundation
 
 public struct SessionDraft: Codable, Sendable, Equatable {
+  public static let defaultTitle = "Selenite"
+
   public let title: String?
 
   public init(title: String? = nil) {
     let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines)
     self.title = trimmed?.isEmpty == true ? nil : trimmed
+  }
+
+  var namedForWork: SessionDraft {
+    title == nil ? SessionDraft(title: Self.defaultTitle) : self
   }
 
   public init(from decoder: any Decoder) throws {

@@ -341,6 +341,48 @@ func returningAfterBoundaryDoesNotBackdateNextPhase(activeSince: TimeInterval?) 
   #expect(try JSONDecoder().decode(TimerSnapshot.self, from: data) == scenario.snapshot)
 }
 
+@Test func startingWorkWithEmptyTitleStoresSelenite() throws {
+  var scenario = try Scenario()
+  try scenario.step(.updateTitle, at: 0, title: .clear)
+  #expect(scenario.state.draft.title == nil)
+  try scenario.step(.start, at: 1, title: .set("  "))
+  #expect(scenario.state.draft.title == "Selenite")
+  try scenario.step(.finishEarly, at: 2)
+  #expect(scenario.history.first?.title == "Selenite")
+  try scenario.step(.endCycle, at: 3)
+  #expect(scenario.state.draft.title == nil)
+}
+
+@Test func autosetTitleWhenFirstWorkStartsAfterSkippedWorkAndBreak() throws {
+  var scenario = try Scenario(auto: true)
+  try scenario.step(.updateTitle, at: 0, title: .clear)
+  try scenario.step(.skipWork, at: 0)
+  try scenario.step(.start, at: 1, activeSince: 0)
+  #expect(scenario.state.draft.title == nil)
+
+  try scenario.step(at: 6, activeSince: 0)
+  #expect(scenario.state.cycle?.position.phase == .work(number: 2))
+  #expect(scenario.state.draft.title == "Selenite")
+}
+
+@Test func settingsLimitNewCyclesToTenSessionsAndPreserveExistingCounts() throws {
+  var scenario = try Scenario()
+  let currentMaximum = try plan(count: 10)
+  let legacy = try plan(count: 11)
+  #expect(try scenario.step(.updateDefaults(legacy), at: 0).disposition == .unavailable)
+  #expect(try scenario.step(.updateDefaults(currentMaximum), at: 1).disposition == .accepted)
+
+  var imported = try Scenario(config: legacy)
+  #expect(try imported.step(.updateDefaults(plan(count: 11, short: false)), at: 0).disposition == .accepted)
+  #expect(try imported.step(.start, at: 1).disposition == .accepted)
+  #expect(imported.state.cycle?.plan.sessionCount == 10)
+  #expect(imported.state.defaults.sessionCount == 10)
+
+  var skipped = try Scenario(config: legacy)
+  #expect(try skipped.step(.skipWork, at: 0).disposition == .accepted)
+  #expect(skipped.state.cycle?.plan.sessionCount == 10)
+}
+
 private extension Array {
   var only: Element? { count == 1 ? first : nil }
 }

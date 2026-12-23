@@ -49,7 +49,8 @@ public enum TimerCore {
       }
       let startsNext = state.autoAdvance && activeSince.map { $0 < boundary } == true
       let nextCycle = try advance(cycle, startingAt: startsNext ? boundary : nil)
-      state = TimerState(defaults: state.defaults, autoAdvance: state.autoAdvance, draft: state.draft, cycle: nextCycle)
+      let draft = startsNext && nextCycle?.position.phase.isBreak == false ? state.draft.namedForWork : state.draft
+      state = TimerState(defaults: state.defaults, autoAdvance: state.autoAdvance, draft: draft, cycle: nextCycle)
     }
 
     let disposition: TimerDisposition
@@ -93,7 +94,9 @@ public enum TimerCore {
     switch command.event {
     case .start, .pause, .resume, .cancel:
       guard let cycle = try moveAttempt(command.event, in: state, at: now, makeID: makeID) else { return nil }
-      return (TimerState(defaults: state.defaults, autoAdvance: state.autoAdvance, draft: draft, cycle: cycle), nil)
+      let nextDraft = command.event == .start && !cycle.position.phase.isBreak ? draft.namedForWork : draft
+      let defaults = state.cycle == nil ? cycle.plan : state.defaults
+      return (TimerState(defaults: defaults, autoAdvance: state.autoAdvance, draft: nextDraft, cycle: cycle), nil)
     case .finishEarly, .skipBreak, .endCycle:
       return try finish(command.event, in: state, draft: draft, at: now)
     case .skipWork:
@@ -115,7 +118,11 @@ public enum TimerCore {
         guard case let .ready(phase) = cycle.position else { return nil }
         return try cycle.repositioned(to: runningPosition(for: phase, at: now))
       }
-      return try Cycle(id: makeID(), plan: state.defaults, position: runningPosition(for: .work(number: 1), at: now))
+      return try Cycle(
+        id: makeID(),
+        plan: state.defaults.limitedForNewCycle(),
+        position: runningPosition(for: .work(number: 1), at: now),
+      )
     case .pause:
       guard let cycle = state.cycle, case let .running(attempt, _) = cycle.position else { return nil }
       let closed = try closingInterval(attempt, at: now)
@@ -187,12 +194,13 @@ public enum TimerCore {
     let position = cycle?.position ?? .ready(.work(number: 1))
     guard case let .ready(.work(number)) = position else { return nil }
 
-    let plan = cycle?.plan ?? state.defaults
+    let plan = try cycle?.plan ?? state.defaults.limitedForNewCycle()
     let skipped = (cycle?.skippedWorkNumbers ?? []).union([number])
     let next = try PhaseSequence.next(after: position.phase, in: plan).map { phase in
       try Cycle(id: cycle?.id ?? makeID(), plan: plan, position: .ready(phase), skippedWorkNumbers: skipped)
     }
-    return TimerState(defaults: state.defaults, autoAdvance: state.autoAdvance, draft: draft, cycle: next)
+    let defaults = cycle == nil ? plan : state.defaults
+    return TimerState(defaults: defaults, autoAdvance: state.autoAdvance, draft: draft, cycle: next)
   }
 
   private static func update(_ command: TimerCommand, in state: TimerState, draft: SessionDraft) -> TimerState? {
@@ -205,6 +213,8 @@ public enum TimerCore {
       autoAdvance = enabled
     case let .updateDefaults(config):
       guard state.cycle == nil || defaults.hasSameDurationsAndCount(as: config) else { return nil }
+      guard config.sessionCount <= TimerConfig.maximumSessionCount || config.sessionCount == defaults.sessionCount
+      else { return nil }
       defaults = config
     default:
       return nil
