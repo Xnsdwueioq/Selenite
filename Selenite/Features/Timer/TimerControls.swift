@@ -42,3 +42,60 @@ struct TimerControls {
     }
   }
 }
+
+struct TimerActionButtons: View {
+  let controls: TimerControls
+  let hasStorageError: Bool
+  let hasInvalidTime: Bool
+  let submit: (TimerEvent) -> Void
+
+  var body: some View {
+    HStack(spacing: 10) {
+      arrow(controls.previous, icon: "chevron.left")
+      primaryButton(controls.primary)
+      arrow(controls.next, icon: "chevron.right")
+    }
+  }
+
+  @ViewBuilder
+  private func primaryButton(_ action: TimerControls.Action) -> some View {
+    let button = Button {
+      submit(action.event)
+    } label: {
+      Image(systemName: action.icon)
+        .font(.title3.weight(.semibold))
+        .frame(width: 44, height: 44)
+        .contentTransition(.identity)
+    }
+    .accessibilityLabel(action.title)
+    .buttonBorderShape(.circle)
+    .tint(.accentColor)
+    .disabled(isUnavailable(action.event))
+
+    if #available(iOS 26, *) {
+      button.buttonStyle(.glassProminent)
+    } else {
+      button.buttonStyle(.borderedProminent)
+    }
+  }
+
+  private func arrow(_ action: TimerControls.Action?, icon: String) -> some View {
+    Button {
+      if let action { submit(action.event) }
+    } label: {
+      Image(systemName: icon)
+        .font(.caption.weight(.semibold))
+        .frame(width: 44, height: 44)
+        .contentShape(.rect)
+    }
+    .accessibilityLabel(action?.title ?? "Действие недоступно")
+    .buttonStyle(.plain)
+    .foregroundStyle(action == nil ? Color.secondary : Color.accentColor)
+    .disabled(action.map { isUnavailable($0.event) } ?? true)
+    .accessibilityHidden(action == nil)
+  }
+
+  private func isUnavailable(_ event: TimerEvent) -> Bool {
+    hasStorageError || (hasInvalidTime && event != .cancel)
+  }
+}

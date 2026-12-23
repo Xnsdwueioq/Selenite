@@ -3,6 +3,7 @@ import SwiftUI
 
 struct TimerMainView: View {
   @Environment(TimerEngine.self) private var engine
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @FocusState private var isTitleFocused: Bool
   @State private var titleInput: TitleInput?
   @State private var isSubmitting = false
@@ -13,18 +14,35 @@ struct TimerMainView: View {
   var body: some View {
     GeometryReader { geometry in
       let isCompact = geometry.size.height < 300
-      VStack(spacing: isCompact ? 8 : 24) {
-        if let snapshot = engine.snapshot {
-          timer(snapshot, isCompact: isCompact)
-        } else if engine.storageError == nil {
-          ProgressView("Загружаем таймер")
+      let inlineStatus = isCompact || dynamicTypeSize.isAccessibilitySize
+      VStack(spacing: 8) {
+        ZStack {
+          if let snapshot = engine.snapshot {
+            timer(snapshot, isCompact: isCompact)
+          } else if engine.storageError == nil {
+            ProgressView("Загружаем таймер")
+          }
         }
-        status
+        .frame(maxWidth: 440)
+        .padding(.horizontal, 24)
+        .padding(.bottom, max(0, min((geometry.size.height - 300) * 0.15, 84)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+        if inlineStatus {
+          status
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 4)
+        }
       }
-      .frame(maxWidth: 440)
-      .padding(.horizontal, 24)
-      .padding(.bottom, max(0, min((geometry.size.height - 300) * 0.15, 84)))
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .overlay(alignment: .bottom) {
+        if !inlineStatus {
+          status
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 20)
+        }
+      }
     }
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
@@ -58,7 +76,13 @@ struct TimerMainView: View {
         TimerClockView(state: snapshot.state, isCompact: isCompact)
         cycleProgress(snapshot.state)
       }
-      actions(snapshot)
+      TimerActionButtons(
+        controls: TimerControls(position: snapshot.state.cycle?.position),
+        hasStorageError: engine.storageError != nil,
+        hasInvalidTime: engine.hasInvalidTime,
+      ) { event in
+        submit(event, from: snapshot)
+      }
     }
   }
 
@@ -133,71 +157,37 @@ struct TimerMainView: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Прогресс цикла")
-    .accessibilityValue(
-      progress.active.map { Text("Завершено \(progress.completed) из \(progress.total), текущая сессия \($0)") }
-        ?? Text("Завершено \(progress.completed) из \(progress.total)"),
-    )
+    .accessibilityValue(progressAccessibilityValue(progress))
+  }
+
+  private func progressAccessibilityValue(_ progress: TimerProgress) -> Text {
+    var value = Text("Завершено \(progress.completed) из \(progress.total).")
+    if progress.skippedCount > 0 {
+      value = Text("\(value) Пропущено: \(progress.skippedCount).")
+    }
+    if let active = progress.active {
+      value = Text("\(value) Текущая сессия: \(active).")
+    }
+    return value
   }
 
   private func progressRow(_ numbers: ClosedRange<Int>, progress: TimerProgress) -> some View {
     HStack(spacing: 4) {
       ForEach(numbers, id: \.self) { number in
-        let opacity = progress.isComplete(number) ? 1.0 : (number == progress.active ? 0.55 : 0.20)
+        let slot = progress.slot(number)
         RoundedRectangle(cornerRadius: 5)
-          .fill(Color.accentColor.opacity(opacity))
+          .fill(Color.accentColor.opacity(slot.opacity))
           .frame(width: 24, height: 24)
+          .overlay {
+            if slot == .skipped {
+              Capsule()
+                .fill(Color.accentColor)
+                .frame(width: 10, height: 2)
+            }
+          }
       }
     }
     .fixedSize(horizontal: true, vertical: false)
-  }
-
-  private func actions(_ snapshot: TimerSnapshot) -> some View {
-    let controls = TimerControls(position: snapshot.state.cycle?.position)
-
-    return HStack(spacing: 10) {
-      arrow(controls.previous, icon: "chevron.left", snapshot: snapshot)
-
-      primaryButton(controls.primary, snapshot: snapshot)
-
-      arrow(controls.next, icon: "chevron.right", snapshot: snapshot)
-    }
-  }
-
-  @ViewBuilder
-  private func primaryButton(_ action: TimerControls.Action, snapshot: TimerSnapshot) -> some View {
-    let button = Button {
-      submit(action.event, from: snapshot)
-    } label: {
-      Label(action.title, systemImage: action.icon)
-        .labelStyle(.iconOnly)
-        .font(.title3.weight(.semibold))
-        .frame(width: 44, height: 44)
-    }
-    .buttonBorderShape(.circle)
-    .tint(.accentColor)
-    .disabled(disables(action.event))
-
-    if #available(iOS 26, *) {
-      button.buttonStyle(.glassProminent)
-    } else {
-      button.buttonStyle(.borderedProminent)
-    }
-  }
-
-  private func arrow(_ action: TimerControls.Action?, icon: String, snapshot: TimerSnapshot) -> some View {
-    Button {
-      if let action { submit(action.event, from: snapshot) }
-    } label: {
-      Label(action?.title ?? "Действие недоступно", systemImage: icon)
-        .labelStyle(.iconOnly)
-        .font(.caption.weight(.semibold))
-        .frame(width: 44, height: 44)
-        .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .foregroundStyle(action == nil ? Color.secondary : Color.accentColor)
-    .disabled(action.map { disables($0.event) } ?? true)
-    .accessibilityHidden(action == nil)
   }
 
   @ViewBuilder
@@ -301,6 +291,18 @@ struct TimerMainView: View {
 }
 
 struct TimerProgress {
+  enum Slot {
+    case pending, active, completed, skipped
+
+    var opacity: Double {
+      switch self {
+      case .pending, .skipped: 0.20
+      case .active: 0.55
+      case .completed: 1
+      }
+    }
+  }
+
   let total: Int
   let completed: Int
   let active: Int?
@@ -317,8 +319,13 @@ struct TimerProgress {
     }
   }
 
-  func isComplete(_ number: Int) -> Bool {
-    number <= completed + skipped.count && !skipped.contains(number)
+  var skippedCount: Int { skipped.count }
+
+  func slot(_ number: Int) -> Slot {
+    if skipped.contains(number) { return .skipped }
+    if number <= completed + skipped.count { return .completed }
+    if number == active { return .active }
+    return .pending
   }
 }
 

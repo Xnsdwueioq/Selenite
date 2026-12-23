@@ -26,7 +26,7 @@ struct TimerProgressTests {
       return
     }
     #expect(TimerProgress(canceled).active == nil)
-    #expect(!TimerProgress(canceled).isComplete(1))
+    #expect(TimerProgress(canceled).slot(1) == .pending)
     #expect(TimerControls(position: canceled.cycle?.position).next?.event == .skipWork)
   }
 
@@ -40,9 +40,44 @@ struct TimerProgressTests {
 
     #expect(progress.completed == 1)
     #expect(progress.active == nil)
-    #expect(!progress.isComplete(1))
-    #expect(progress.isComplete(2))
-    #expect(!progress.isComplete(3))
+    #expect(progress.slot(1) == .skipped)
+    #expect(progress.slot(2) == .completed)
+    #expect(progress.slot(3) == .pending)
     #expect(TimerControls(position: nil).next?.event == .skipWork)
   }
+
+  @Test
+  func longBreakDistinguishesSkippedAndCompletedWork() throws {
+    let plan = try TimerConfig(
+      sessionCount: 2, sessionDuration: 6,
+      shortBreaksEnabled: false, shortBreakDuration: 5,
+      longBreaksEnabled: true, longBreakDuration: 30,
+    )
+    let time = Date(timeIntervalSince1970: 1_800_000_000)
+    let cycleID = UUID()
+
+    for firstEvent in [TimerEvent.skipWork, .start] {
+      var snapshot = try TimerSnapshot(revision: 0, state: TimerState(defaults: plan))
+      let commands = firstEvent == .skipWork ? [firstEvent, .start, .finishEarly]
+        : [firstEvent, .finishEarly, .start, .finishEarly]
+      for (offset, event) in commands.enumerated() {
+        let result = TimerCore.reduce(
+          snapshot, TimerCommand(event: event, expectedRevision: snapshot.revision),
+          context: TimerContext(now: time + Double(offset), appActiveSince: time, makeID: { cycleID }),
+        )
+        guard case let .commitTimer(_, state, _) = result.effects.first else {
+          Issue.record("No state saved for \(event)")
+          return
+        }
+        snapshot = try TimerSnapshot(revision: snapshot.revision + 1, state: state)
+      }
+
+      let progress = TimerProgress(snapshot.state)
+      #expect(snapshot.state.cycle?.position == .ready(.longBreak))
+      #expect(progress.active == nil)
+      #expect(progress.slot(1) == (firstEvent == .skipWork ? .skipped : .completed))
+      #expect(progress.slot(2) == .completed)
+    }
+  }
+
 }

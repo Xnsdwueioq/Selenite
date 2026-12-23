@@ -6,13 +6,8 @@ struct TimerClockView: View {
   let isCompact: Bool
 
   var body: some View {
-    switch TimerDisplay.reading(for: state) {
-    case .counting:
-      TimelineView(.periodic(from: .now, by: 0.2)) { context in
-        clock(seconds: state.remaining(at: context.date))
-      }
-    case let .frozen(seconds), let .upcoming(seconds):
-      clock(seconds: seconds)
+    TimelineView(.animation(minimumInterval: 0.2, paused: state.currentBoundaryDate == nil)) { context in
+      clock(seconds: state.remaining(at: context.date))
     }
   }
 
