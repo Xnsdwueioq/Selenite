@@ -8,6 +8,7 @@ struct TimerMainView: View {
   @State private var isSubmitting = false
   @State private var commandMessage: LocalizedStringKey?
   @State private var failedEndCycle = false
+  @State private var showsHistory = false
 
   var body: some View {
     GeometryReader { geometry in
@@ -28,6 +29,10 @@ struct TimerMainView: View {
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Menu {
+          Button("История сессий", systemImage: "clock.arrow.circlepath") {
+            isTitleFocused = false
+            showsHistory = true
+          }
           if let snapshot = engine.snapshot {
             Button("Закончить цикл", systemImage: "stop") {
               submit(.endCycle, from: snapshot)
@@ -40,6 +45,9 @@ struct TimerMainView: View {
         }
         .disabled(engine.snapshot == nil)
       }
+    }
+    .navigationDestination(isPresented: $showsHistory) {
+      SessionHistoryView()
     }
   }
 
@@ -82,6 +90,16 @@ struct TimerMainView: View {
           isTitleFocused = false
         }
         .disabled(isSubmitting || engine.storageError != nil || engine.hasInvalidTime)
+
+        if isTitleFocused, !disables(.updateTitle) {
+          RecentSessionTitleSuggestions(
+            search: titleInput?.text ?? "",
+            currentTitle: titleInput?.text ?? snapshot.state.draft.title,
+          ) {
+            changeTitle($0, from: snapshot)
+            isTitleFocused = false
+          }
+        }
 
         if titleEdit(for: snapshot) != nil, !isTitleFocused {
           Button("Сохранить название") {
