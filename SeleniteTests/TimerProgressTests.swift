@@ -40,7 +40,7 @@ struct TimerProgressTests {
 
     #expect(progress.completed == 1)
     #expect(progress.active == nil)
-    #expect(progress.slot(1) == .skipped)
+    #expect(progress.slot(1) == .pending)
     #expect(progress.slot(2) == .completed)
     #expect(progress.slot(3) == .pending)
     #expect(TimerControls(position: nil).next?.event == .skipWork)
@@ -75,7 +75,7 @@ struct TimerProgressTests {
       let progress = TimerProgress(snapshot.state)
       #expect(snapshot.state.cycle?.position == .ready(.longBreak))
       #expect(progress.active == nil)
-      #expect(progress.slot(1) == (firstEvent == .skipWork ? .skipped : .completed))
+      #expect(progress.slot(1) == (firstEvent == .skipWork ? .pending : .completed))
       #expect(progress.slot(2) == .completed)
     }
   }

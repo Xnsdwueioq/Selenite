@@ -165,12 +165,9 @@ struct TimerMainView: View {
   }
 
   private func progressAccessibilityValue(_ progress: TimerProgress) -> Text {
-    var value = Text("Завершено \(progress.completed) из \(progress.total).")
-    if progress.skippedCount > 0 {
-      value = Text("\(value) Пропущено: \(progress.skippedCount).")
-    }
+    let value = Text("Завершено \(progress.completed) из \(progress.total).")
     if let active = progress.active {
-      value = Text("\(value) Текущая сессия: \(active).")
+      return Text("\(value) Текущая сессия: \(active).")
     }
     return value
   }
@@ -182,13 +179,6 @@ struct TimerMainView: View {
         RoundedRectangle(cornerRadius: 5)
           .fill(Color.accentColor.opacity(slot.opacity))
           .frame(width: 24, height: 24)
-          .overlay {
-            if slot == .skipped {
-              Capsule()
-                .fill(Color.accentColor)
-                .frame(width: 10, height: 2)
-            }
-          }
       }
     }
     .fixedSize(horizontal: true, vertical: false)
@@ -296,11 +286,11 @@ struct TimerMainView: View {
 
 struct TimerProgress {
   enum Slot {
-    case pending, active, completed, skipped
+    case pending, active, completed
 
     var opacity: Double {
       switch self {
-      case .pending, .skipped: 0.20
+      case .pending: 0.20
       case .active: 0.55
       case .completed: 1
       }
@@ -323,11 +313,8 @@ struct TimerProgress {
     }
   }
 
-  var skippedCount: Int { skipped.count }
-
   func slot(_ number: Int) -> Slot {
-    if skipped.contains(number) { return .skipped }
-    if number <= completed + skipped.count { return .completed }
+    if number <= completed + skipped.count && !skipped.contains(number) { return .completed }
     if number == active { return .active }
     return .pending
   }
